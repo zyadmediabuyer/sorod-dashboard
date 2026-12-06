@@ -1,0 +1,38 @@
+name: Update Snapchat data
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 minutes (GitHub may delay scheduled runs by a few minutes)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q httpx cryptography tzdata
+      - name: Pull Snap stats and encrypt
+        env:
+          SNAP_CLIENT_ID: ${{ secrets.SNAP_CLIENT_ID }}
+          SNAP_CLIENT_SECRET: ${{ secrets.SNAP_CLIENT_SECRET }}
+          SNAP_REFRESH_TOKEN: ${{ secrets.SNAP_REFRESH_TOKEN }}
+          SNAP_AD_ACCOUNT_ID: ${{ secrets.SNAP_AD_ACCOUNT_ID }}
+          DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
+        run: python build_static.py
+      - name: Commit data
+        run: |
+          git config user.name "dashboard-bot"
+          git config user.email "dashboard-bot@users.noreply.github.com"
+          git add data.enc.json
+          git commit -m "data update" || echo "no changes"
+          git push
