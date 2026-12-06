@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سرود · أداء الحملات الإعلانية</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="top" hidden>
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-6m5 6V8" /></svg></div>
+    <div>
+      <h1>سرود <span>لوحة الأداء الحية</span></h1>
+      <p class="sub">Meta · Snapchat · سلة · UTM</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div class="live" id="live"><i></i><span id="syncText">جارٍ التحميل…</span></div>
+    <button class="btn ghost" id="syncBtn" title="مزامنة الآن">
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-3.9M4 4v4h4M4 13a8 8 0 0 0 14.9 3.9M20 20v-4h-4"/></svg>مزامنة</button>
+    <button class="btn ghost" id="settingsBtn">
+      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>الربط والإعدادات</button>
+  </div>
+</header>
+
+<div class="demo-banner" id="demoBanner" hidden>
+  <b>وضع العرض التجريبي.</b> الأرقام الظاهرة بيانات محاكاة لشكل متجر سرود، وتُستبدل تلقائيًا بالأرقام الحقيقية فور ربط الحسابات من «الربط والإعدادات».
+</div>
+
+<main hidden>
+  <section class="filters" aria-label="الفترة الزمنية">
+    <div class="seg" id="presets" role="tablist">
+      <button data-p="today">اليوم</button>
+      <button data-p="yesterday">أمس</button>
+      <button data-p="7">آخر 7 أيام</button>
+      <button data-p="14" class="on">آخر 14 يومًا</button>
+      <button data-p="30">آخر 30 يومًا</button>
+      <button data-p="mtd">الشهر الحالي</button>
+      <button data-p="lm">الشهر السابق</button>
+    </div>
+    <div class="custom">
+      <label>من <input type="date" id="dFrom"></label>
+      <label>إلى <input type="date" id="dTo"></label>
+    </div>
+    <p class="cmp" id="cmpText"></p>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="grid g-2-1">
+    <article class="card" id="trendCard">
+      <header class="card-h">
+        <div><h2>الاتجاه اليومي</h2><p id="trendSub">مبيعات سلة الفعلية مقابل الإيراد الذي تنسبه كل منصة لنفسها</p></div>
+        <div class="seg sm" id="trendTabs">
+          <button data-t="sales" class="on">المبيعات</button>
+          <button data-t="spend">الإنفاق</button>
+          <button data-t="roas">العائد</button>
+          <button data-t="orders">الطلبات</button>
+        </div>
+      </header>
+      <div class="legend" id="trendLegend"></div>
+      <div class="chart" id="trendChart"></div>
+    </article>
+    <div class="stack int">
+      <article class="card" id="pacing"></article>
+      <article class="card alerts">
+        <header class="card-h"><div><h2>تنبيهات تلقائية</h2><p>قواعد: عائد أقل من 1، أقل من التعادل، صرف بلا شراء، فجوة تتبع</p></div><span class="count" id="alertCount"></span></header>
+        <ul id="alerts"></ul>
+      </article>
+    </div>
+  </section>
+
+  <section class="platforms" id="platforms"></section>
+
+  <section class="card">
+    <header class="card-h">
+      <div><h2>الحملات</h2><p>أرقام المنصة كما تظهر في مدير الإعلانات، وبجانبها ما سجلته سلة لنفس الحملة عبر utm_campaign</p></div>
+      <div class="seg sm" id="campFilter">
+        <button data-f="all" class="on">الكل</button><button data-f="meta">Meta</button><button data-f="snap">Snapchat</button>
+      </div>
+    </header>
+    <div class="table-wrap"><table class="tbl" id="campTable"></table></div>
+  </section>
+
+  <section class="grid g-1-1 int">
+    <article class="card">
+      <header class="card-h"><div><h2>مصادر المبيعات حسب UTM</h2><p id="utmCov"></p></div></header>
+      <div id="channels"></div>
+    </article>
+    <article class="card">
+      <header class="card-h"><div><h2>تفصيل UTM</h2><p>source / medium / campaign كما وصلت في طلبات سلة</p></div></header>
+      <div class="table-wrap short"><table class="tbl" id="utmTable"></table></div>
+    </article>
+  </section>
+
+  <section class="grid g-1-1 int">
+    <article class="card">
+      <header class="card-h"><div><h2>أوقات الطلب</h2><p>عدد الطلبات حسب اليوم والساعة (توقيت الرياض)، لتوجيه جدولة الميزانية</p></div></header>
+      <div id="heat"></div>
+    </article>
+    <article class="card">
+      <header class="card-h"><div><h2>المنتجات الأعلى مبيعًا</h2><p>من بنود طلبات سلة</p></div></header>
+      <div class="table-wrap short"><table class="tbl" id="prodTable"></table></div>
+    </article>
+  </section>
+
+  <section class="grid g-1-1-1 int">
+    <article class="card"><header class="card-h"><div><h2>المدن</h2></div></header><div id="cities"></div></article>
+    <article class="card"><header class="card-h"><div><h2>طرق الدفع</h2></div></header><div id="payments"></div></article>
+    <article class="card"><header class="card-h"><div><h2>حالات الطلبات</h2><p>الملغي والمسترجع مستبعد من المبيعات</p></div></header><div id="statuses"></div></article>
+  </section>
+
+  <footer class="foot" id="foot"></footer>
+</main>
+
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<dialog id="settings">
+  <form method="dialog" class="set">
+    <header><h2>الربط والإعدادات</h2><button class="x" value="close" aria-label="إغلاق">×</button></header>
+    <div class="set-body" id="setBody"></div>
+  </form>
+</dialog>
+
+<div id="lock" class="lock">
+  <form id="lockForm">
+    <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-6m5 6V8" /></svg></div>
+    <h1>سرود <span>أداء الحملات الإعلانية</span></h1>
+    <p>أدخل كلمة المرور لعرض اللوحة</p>
+    <input type="password" name="password" required autofocus placeholder="كلمة المرور">
+    <label class="rem"><input type="checkbox" name="remember" checked> تذكرني على هذا الجهاز</label>
+    <p id="lockErr" class="err" hidden>كلمة المرور غير صحيحة</p>
+    <button class="btn primary">دخول</button>
+  </form>
+</div>
+<script src="lock.js?v=2"></script>
+</body>
+</html>
