@@ -40,19 +40,19 @@
     const inR = (a, b) => rows.filter(r => r.date >= a && r.date <= b);
     const cur = inR(from, to), prev = inR(pFrom, pTo);
     const sum = (rs, k) => rs.reduce((s, r) => s + r[k], 0);
-    const sRows = SALLA ? SALLA.rows.map(r => ({ date: r[0], orders: r[1], cancelled: r[2], gross: r[3] })) : [];
+    const sRows = SALLA ? SALLA.rows.map(r => ({ date: r[0], orders: r[1], cancelled: r[2], gross: r[3], net: r[5] != null ? r[5] : r[3] })) : [];
     const sIn = (a, b) => sRows.filter(r => r.date >= a && r.date <= b);
-    const sTot = (a, b) => { const rs = sIn(a, b); return { sales: rs.reduce((x, r) => x + r.gross, 0), orders: rs.reduce((x, r) => x + r.orders, 0) }; };
+    const sTot = (a, b) => { const rs = sIn(a, b); return { sales: rs.reduce((x, r) => x + r.gross, 0), net: rs.reduce((x, r) => x + r.net, 0), orders: rs.reduce((x, r) => x + r.orders, 0) }; };
     const k = (rs, a, b) => { const sp = sum(rs, "spend"), rv = sum(rs, "value"), pu = sum(rs, "purch");
       const o = { spend_snap: sp, rev_snap: rv, purch_snap: pu, roas_snap: div(rv, sp), cpa_snap: div(sp, pu) };
-      if (SALLA) { const t = sTot(a, b); Object.assign(o, { sales: t.sales, orders: t.orders, aov: div(t.sales, t.orders), snap_share: div(rv, t.sales) }); }
+      if (SALLA) { const t = sTot(a, b); Object.assign(o, { sales: t.sales, net_sales: t.net, discounts: t.sales - t.net, orders: t.orders, aov: div(t.net, t.orders), snap_share: div(rv, t.net) }); }
       return o; };
     const daily = [];
     for (let i = 0; i < days; i++) {
       const d = addDays(from, i), rs = cur.filter(r => r.date === d);
       const sd = sRows.find(r => r.date === d);
       daily.push({ date: d, spend_snap: sum(rs, "spend"), rev_snap: sum(rs, "value"), purch_snap: sum(rs, "purch"),
-        sales: sd ? sd.gross : (SALLA ? 0 : null), orders: sd ? sd.orders : (SALLA ? 0 : null) });
+        sales: sd ? sd.gross : (SALLA ? 0 : null), net_sales: sd ? sd.net : (SALLA ? 0 : null), orders: sd ? sd.orders : (SALLA ? 0 : null) });
     }
     const t = { spend: sum(cur, "spend"), native: sum(cur, "native"), imp: sum(cur, "imp"), clicks: sum(cur, "clicks"),
       atc: sum(cur, "atc"), chk: sum(cur, "chk"), purch: sum(cur, "purch"), value: sum(cur, "value") };
@@ -102,7 +102,7 @@
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=3", "assets/app.js?v=3", "assets/client.js?v=3"]);
+    await loadScripts(["assets/charts.js?v=4", "assets/app.js?v=4", "assets/client.js?v=4"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();

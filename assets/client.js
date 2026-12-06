@@ -35,10 +35,11 @@
   window.renderKPIs = function (D) {
     const k = D.kpi, p = D.prev, s = snapOf(D), days = D.daily;
     const store = D.salla ? [
-      { l: "مبيعات المتجر", v: sar(k.sales), u: "ر.س", d: deltaHTML(k.sales, p.sales), sp: days.map(x => x.sales), c: C.salla, hero: true, note: "سلة" },
+      { l: "إجمالي المبيعات", v: sar(k.sales), u: "ر.س", d: deltaHTML(k.sales, p.sales), sp: days.map(x => x.sales), c: C.salla, hero: true, note: "متجر سلة قبل الخصومات" },
+      { l: "صافي المبيعات بعد الخصومات", v: sar(k.net_sales), u: "ر.س", d: deltaHTML(k.net_sales, p.net_sales), sp: days.map(x => x.net_sales), c: C.salla, note: `الخصومات ${sar(k.discounts)} ر.س` },
       { l: "عدد الطلبات", v: nf(k.orders), d: deltaHTML(k.orders, p.orders), sp: days.map(x => x.orders), c: C.salla, note: "طلبات المتجر" },
-      { l: "متوسط قيمة طلب المتجر", ab: "AOV", v: sar(k.aov), u: "ر.س", d: deltaHTML(k.aov, p.aov), sp: days.map(x => x.orders ? x.sales / x.orders : null), c: C.salla },
-      { l: "حصة سناب شات من المبيعات", v: pct(k.snap_share), d: deltaHTML(k.snap_share, p.snap_share, false, true), sp: days.map(x => x.sales ? x.rev_snap / x.sales : null), c: C.salla, note: "إيراد سناب ÷ مبيعات المتجر" },
+      { l: "متوسط قيمة طلب المتجر", ab: "AOV", v: sar(k.aov), u: "ر.س", d: deltaHTML(k.aov, p.aov), sp: days.map(x => x.orders ? x.net_sales / x.orders : null), c: C.salla, note: "صافي المبيعات ÷ الطلبات" },
+      { l: "حصة سناب شات من المبيعات", v: pct(k.snap_share), d: deltaHTML(k.snap_share, p.snap_share, false, true), sp: days.map(x => x.net_sales ? x.rev_snap / x.net_sales : null), c: C.salla, note: "إيراد سناب ÷ صافي المبيعات" },
     ] : [];
     const tiles = [...store,
       { l: "إنفاق سناب شات", v: sar(k.spend_snap), u: "ر.س", d: deltaHTML(k.spend_snap, p.spend_snap), sp: days.map(x => x.spend_snap), hero: !D.salla },
@@ -46,7 +47,7 @@
       { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.roas_snap), d: deltaHTML(k.roas_snap, p.roas_snap), sp: days.map(x => x.spend_snap ? x.rev_snap / x.spend_snap : null) },
       { l: "عمليات الشراء", v: nf(k.purch_snap), d: deltaHTML(k.purch_snap, p.purch_snap), sp: days.map(x => x.purch_snap) },
       { l: "تكلفة عملية الشراء", ab: "CPA", v: sar(k.cpa_snap), u: "ر.س", d: deltaHTML(k.cpa_snap, p.cpa_snap, true) },
-      { l: "متوسط قيمة طلب سناب", ab: "AOV", v: sar(s.aov), u: "ر.س" },
+      ...(D.salla ? [] : [{ l: "متوسط قيمة طلب سناب", ab: "AOV", v: sar(s.aov), u: "ر.س" }]),
       { l: "تكلفة الألف ظهور", ab: "CPM", v: sar(s.cpm), u: "ر.س", note: `${sar(s.impressions, true)} ظهور` },
       { l: "نسبة النقر", ab: "CTR", v: pct(s.ctr, 2), note: `${nf(s.clicks)} نقرة` },
     ];
@@ -66,7 +67,8 @@
     if (t === "sales") {
       sub = D.salla ? "مبيعات المتجر اليومية مقابل الإيراد المحقق من حملات سناب شات" : "الإيراد اليومي المحقق من حملات سناب شات";
       const ser = [{ label: "إيراد سناب شات", color: C.snap, values: d.map(x => x.rev_snap), area: !D.salla }];
-      if (D.salla) ser.unshift({ label: "مبيعات المتجر (سلة)", color: C.salla, values: d.map(x => x.sales), area: true });
+      if (D.salla) ser.unshift({ label: "إجمالي المبيعات", color: C.salla, values: d.map(x => x.sales), area: true },
+        { label: "صافي المبيعات بعد الخصومات", color: "#7fd8c4", values: d.map(x => x.net_sales) });
       opts = { type: "line", labels: L, fmt: (v, ax) => sar(v, ax || false), series: ser };
     } else if (t === "spend") {
       sub = "الإنفاق اليومي بالريال";
