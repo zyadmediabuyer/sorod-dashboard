@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>سرود · ربط متجر سلة</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+    background: #111315; color: #e9ecef; font: 15px/1.7 "Segoe UI", Tahoma, system-ui, sans-serif; }
+  .card { width: min(460px, 100%); background: #1a1d20; border: 1px solid #2a2f34; border-radius: 16px; padding: 28px; }
+  .icon { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: #00a88822; color: #00a888; margin-bottom: 14px; }
+  .icon.err { background: #f08a8b22; color: #f08a8b; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 0 0 16px; color: #aab2bb; }
+  .link { direction: ltr; text-align: left; font: 12px/1.5 Consolas, monospace; background: #111315; border: 1px solid #2a2f34;
+    border-radius: 10px; padding: 10px 12px; word-break: break-all; color: #cfd6dc; margin-bottom: 14px; max-height: 96px; overflow: auto; }
+  .row { display: flex; gap: 10px; }
+  .btn { flex: 1; height: 44px; border-radius: 10px; border: 0; font: inherit; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+  .wa { background: #25d366; color: #0b2915; }
+  .cp { background: #2a2f34; color: #e9ecef; }
+  small { display: block; margin-top: 14px; color: #7d868f; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<main class="card" id="ok" hidden>
+  <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <h1>تمت الموافقة على الربط</h1>
+  <p>خطوة أخيرة: أرسل هذا الرابط إلى فريق التسويق لإكمال الربط. الرابط صالح لمدة قصيرة، فنرجو إرساله الآن.</p>
+  <div class="link" id="url"></div>
+  <div class="row">
+    <a class="btn wa" id="wa" target="_blank" rel="noopener">إرسال عبر واتساب</a>
+    <button class="btn cp" id="cp" type="button">نسخ الرابط</button>
+  </div>
+  <small>يتيح هذا الربط قراءة الطلبات فقط لعرضها في لوحة الأداء، ولا يسمح بأي تعديل على المتجر.</small>
+</main>
+<main class="card" id="bad" hidden>
+  <div class="icon err"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17"/></svg></div>
+  <h1>لم يكتمل الربط</h1>
+  <p id="badMsg">لم تتم الموافقة على الربط. يمكنك فتح رابط الربط مرة أخرى من حساب مالك المتجر.</p>
+</main>
+<script>
+  const q = new URLSearchParams(location.search), url = location.href;
+  if (q.get("code")) {
+    document.getElementById("ok").hidden = false;
+    document.getElementById("url").textContent = url;
+    document.getElementById("wa").href = "https://wa.me/?text=" + encodeURIComponent(url);
+    const cp = document.getElementById("cp");
+    cp.onclick = async () => {
+      try { await navigator.clipboard.writeText(url); } catch (e) {
+        const r = document.createRange(); r.selectNodeContents(document.getElementById("url"));
+        getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy");
+      }
+      cp.textContent = "تم النسخ";
+    };
+  } else {
+    document.getElementById("bad").hidden = false;
+    if (q.get("error_description")) document.getElementById("badMsg").textContent = q.get("error_description");
+  }
+</script>
+</body>
+</html>
