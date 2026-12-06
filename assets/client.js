@@ -1,11 +1,12 @@
-/* Client view (/client): Snapchat only, Meta shown as "connection in progress".
-   Overrides the internal renderers; no Salla, UTM, alerts, break-even or tracking-gap content. */
+/* Client view (/client and GitHub Pages): Snapchat, Meta shown as "connection in progress",
+   plus Salla store totals (sales, orders, AOV) when the payload carries them (D.salla).
+   No UTM, alerts, break-even or tracking-gap content. */
 (function () {
   if (!window.CLIENT_MODE && location.pathname !== "/client") return;
   document.body.classList.add("client");
   document.title = "سرود · أداء الحملات الإعلانية";
   document.querySelector("h1").innerHTML = "سرود <span>أداء الحملات الإعلانية</span>";
-  document.querySelector(".sub").textContent = "Snapchat · Meta";
+  document.querySelector(".sub").textContent = "سلة · Snapchat · Meta";
   const tabs = document.querySelectorAll("#trendTabs button");
   ["الإيراد", "الإنفاق", "العائد", "المشتريات"].forEach((t, i) => { tabs[i].textContent = t; });
   document.querySelector(".top-actions").insertAdjacentHTML("beforeend", '<a class="logout" href="/logout">خروج</a>');
@@ -27,18 +28,25 @@
     $("#foot").innerHTML = `
       <span>المبالغ بالريال السعودي، وإنفاق سناب شات محوّل من الدولار بسعر <b class="num">${D.usd_to_sar}</b></span>
       <span>يوم سناب شات محسوب بتوقيت الحساب الإعلاني (المحيط الهادئ)</span>
-      <span>تتحدث البيانات تلقائيًا كل 30 دقيقة</span>`;
+      <span>بيانات الإعلانات تتحدث تلقائيًا كل 30 دقيقة</span>
+      ${D.salla ? `<span>أرقام متجر سلة من تقارير المتجر بتوقيت الرياض، وتتحدث مرتين يوميًا (10 صباحًا و10 مساءً)، آخر تحديث <span class="num">${(D.salla.updated_at || "").replace("T", " ").slice(0, 16)}</span></span>` : ""}`;
   };
 
   window.renderKPIs = function (D) {
     const k = D.kpi, p = D.prev, s = snapOf(D), days = D.daily;
-    const tiles = [
-      { l: "إنفاق سناب شات", v: sar(k.spend_snap), u: "ر.س", d: deltaHTML(k.spend_snap, p.spend_snap), sp: days.map(x => x.spend_snap), hero: true },
+    const store = D.salla ? [
+      { l: "مبيعات المتجر", v: sar(k.sales), u: "ر.س", d: deltaHTML(k.sales, p.sales), sp: days.map(x => x.sales), c: C.salla, hero: true, note: "سلة" },
+      { l: "عدد الطلبات", v: nf(k.orders), d: deltaHTML(k.orders, p.orders), sp: days.map(x => x.orders), c: C.salla, note: "طلبات المتجر" },
+      { l: "متوسط قيمة طلب المتجر", ab: "AOV", v: sar(k.aov), u: "ر.س", d: deltaHTML(k.aov, p.aov), sp: days.map(x => x.orders ? x.sales / x.orders : null), c: C.salla },
+      { l: "حصة سناب شات من المبيعات", v: pct(k.snap_share), d: deltaHTML(k.snap_share, p.snap_share, false, true), sp: days.map(x => x.sales ? x.rev_snap / x.sales : null), c: C.salla, note: "إيراد سناب ÷ مبيعات المتجر" },
+    ] : [];
+    const tiles = [...store,
+      { l: "إنفاق سناب شات", v: sar(k.spend_snap), u: "ر.س", d: deltaHTML(k.spend_snap, p.spend_snap), sp: days.map(x => x.spend_snap), hero: !D.salla },
       { l: "الإيراد المحقق", v: sar(k.rev_snap), u: "ر.س", d: deltaHTML(k.rev_snap, p.rev_snap), sp: days.map(x => x.rev_snap) },
       { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.roas_snap), d: deltaHTML(k.roas_snap, p.roas_snap), sp: days.map(x => x.spend_snap ? x.rev_snap / x.spend_snap : null) },
       { l: "عمليات الشراء", v: nf(k.purch_snap), d: deltaHTML(k.purch_snap, p.purch_snap), sp: days.map(x => x.purch_snap) },
       { l: "تكلفة عملية الشراء", ab: "CPA", v: sar(k.cpa_snap), u: "ر.س", d: deltaHTML(k.cpa_snap, p.cpa_snap, true) },
-      { l: "متوسط قيمة الطلب", ab: "AOV", v: sar(s.aov), u: "ر.س" },
+      { l: "متوسط قيمة طلب سناب", ab: "AOV", v: sar(s.aov), u: "ر.س" },
       { l: "تكلفة الألف ظهور", ab: "CPM", v: sar(s.cpm), u: "ر.س", note: `${sar(s.impressions, true)} ظهور` },
       { l: "نسبة النقر", ab: "CTR", v: pct(s.ctr, 2), note: `${nf(s.clicks)} نقرة` },
     ];
@@ -49,15 +57,17 @@
         <div class="d">${t.d || ""}<span>${t.note || ""}</span></div>
         ${t.sp ? `<div class="spark" data-i="${i}"></div>` : ""}
       </div>`).join("");
-    tiles.forEach((t, i) => { const h = document.querySelector(`.spark[data-i="${i}"]`); if (h) Charts.spark(h, t.sp, C.snap); });
+    tiles.forEach((t, i) => { const h = document.querySelector(`.spark[data-i="${i}"]`); if (h) Charts.spark(h, t.sp, t.c || C.snap); });
   };
 
   window.renderTrend = function (D) {
     const d = D.daily, L = d.map(x => x.date), t = state.trend;
     let opts, sub;
     if (t === "sales") {
-      sub = "الإيراد اليومي المحقق من حملات سناب شات";
-      opts = { type: "line", labels: L, fmt: (v, ax) => sar(v, ax || false), series: [{ label: "الإيراد", color: C.snap, values: d.map(x => x.rev_snap), area: true }] };
+      sub = D.salla ? "مبيعات المتجر اليومية مقابل الإيراد المحقق من حملات سناب شات" : "الإيراد اليومي المحقق من حملات سناب شات";
+      const ser = [{ label: "إيراد سناب شات", color: C.snap, values: d.map(x => x.rev_snap), area: !D.salla }];
+      if (D.salla) ser.unshift({ label: "مبيعات المتجر (سلة)", color: C.salla, values: d.map(x => x.sales), area: true });
+      opts = { type: "line", labels: L, fmt: (v, ax) => sar(v, ax || false), series: ser };
     } else if (t === "spend") {
       sub = "الإنفاق اليومي بالريال";
       opts = { type: "stack", labels: L, fmt: (v, ax) => sar(v, ax || false), series: [{ label: "الإنفاق", color: C.snap, values: d.map(x => x.spend_snap) }] };
@@ -69,7 +79,7 @@
       opts = { type: "stack", labels: L, fmt: v => nf(v), series: [{ label: "عمليات الشراء", color: C.snap, values: d.map(x => x.purch_snap) }] };
     }
     $("#trendSub").textContent = sub;
-    $("#trendLegend").innerHTML = "";
+    $("#trendLegend").innerHTML = opts.series.length > 1 ? opts.series.map(x => `<span><i style="background:${x.color}"></i>${x.label}</span>`).join("") : "";
     Charts.timeChart($("#trendChart"), opts);
   };
 
