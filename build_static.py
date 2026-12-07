@@ -1,6 +1,7 @@
 """Pull Snapchat campaign stats and write data.enc.json (AES-GCM, key = PBKDF2(password)).
 
-Runs in GitHub Actions every 30 minutes. Needs these environment variables (GitHub Secrets):
+Runs in GitHub Actions: with LOOP_MINUTES=5 one job refreshes every 5 minutes for ~6 hours and force-pushes
+the file to the `data` branch (DATA_BRANCH). Needs these environment variables (GitHub Secrets):
   SNAP_CLIENT_ID, SNAP_CLIENT_SECRET, SNAP_REFRESH_TOKEN, SNAP_AD_ACCOUNT_ID, DASH_PASSWORD
 Optional: USD_TO_SAR (default 3.75), DAYS (default 90).
 Only encrypted data is written to the repo; tokens never leave the Actions secrets.
@@ -9,7 +10,9 @@ import base64
 import datetime as dt
 import json
 import os
+import subprocess
 import sys
+import time
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -46,9 +49,9 @@ def get(c, path, params=None):
     return r.json()
 
 
-def pull():
+def pull(days=None):
     aid = env("SNAP_AD_ACCOUNT_ID")
-    days = int(env("DAYS", "90"))
+    days = days or int(env("DAYS", "90"))
     with httpx.Client(timeout=90, headers={"Authorization": f"Bearer {token()}"}) as c:
         acc = get(c, f"/adaccounts/{aid}")["adaccounts"][0]["adaccount"]
         tz = ZoneInfo(acc.get("timezone") or "America/Los_Angeles")
@@ -119,7 +122,7 @@ def pick(actions, keys):
     return 0.0
 
 
-def pull_meta():
+def pull_meta(days=None):
     """Meta daily stats per campaign. Returns None when META_TOKEN is not set (page then shows Meta as pending)."""
     tok = os.environ.get("META_TOKEN", "").strip()
     if not tok:
@@ -127,7 +130,7 @@ def pull_meta():
     aid = env("META_AD_ACCOUNT_ID", "act_9553011628052246")
     if not aid.startswith("act_"):
         aid = "act_" + aid
-    days = int(env("DAYS", "90"))
+    days = days or int(env("DAYS", "90"))
     with httpx.Client(timeout=120, headers={"Authorization": f"Bearer {tok}"}) as c:
         acc = meta_get(c, f"{META_API}/{aid}", {"fields": "currency,timezone_name,name"})
         tz = ZoneInfo(acc.get("timezone_name") or "Asia/Riyadh")
@@ -155,17 +158,82 @@ def pull_meta():
             "campaigns": camps, "rows": rows}
 
 
-if __name__ == "__main__":
-    payload = pull()
+def merge(old, new, days):
+    """Replace the last `days` days of `old` with `new` (a short pull), keep the older rows."""
+    if not old:
+        return new
+    cut = min((r[0] for r in new["rows"]), default=None)
+    if cut is None:  # nothing spent lately: keep old rows, take the fresh campaign list
+        cut = (dt.date.fromisoformat(max(r[0] for r in old["rows"])) - dt.timedelta(days=days - 1)).isoformat() if old["rows"] else "9999"
+    out = dict(new)
+    out["campaigns"] = {**old.get("campaigns", {}), **new.get("campaigns", {})}
+    out["rows"] = [r for r in old["rows"] if r[0] < cut] + new["rows"]
+    return out
+
+
+def build(prev, full):
+    """One refresh. full = the whole window (90 days); otherwise only the last RECENT_DAYS days, merged into prev."""
+    recent = None if full else int(env("RECENT_DAYS", "3"))
+    payload = pull(recent)
+    if prev and not full:
+        payload = merge(prev, payload, recent)
+        payload["generated_at"] = dt.datetime.now(ZoneInfo("Asia/Riyadh")).isoformat(timespec="minutes")
     try:
-        meta = pull_meta()
-    except Exception as e:  # a Meta failure must not stop the Snap update
+        meta = pull_meta(recent)
+        if meta and prev and prev.get("meta") and not full:
+            meta = merge(prev["meta"], meta, recent)
+    except Exception as e:  # a Meta failure must not stop the Snap update: keep the last good Meta data
         print(f"::warning::Meta pull failed: {e}")
-        meta = None
+        meta = (prev or {}).get("meta")
     if meta:
         payload["meta"] = meta
-        print(f"meta: {len(meta['rows'])} rows, {len(meta['campaigns'])} campaigns, currency {meta['currency']}")
+    return payload
+
+
+def git(*args):
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(f"git {args[0]}: {r.stderr.strip()[:300]}")
+    return r.stdout.strip()
+
+
+def publish_branch(path, branch):
+    """Force-push data.enc.json as the only file of a one-commit branch. Pages builds from main, so this
+    costs no Pages build (Pages allows ~10 builds an hour) and the branch history stays one commit."""
+    blob = git("hash-object", "-w", path)
+    tree = subprocess.run(["git", "mktree"], input=f"100644 blob {blob}\tdata.enc.json\n", capture_output=True, text=True).stdout.strip()
+    commit = git("-c", "user.name=dashboard-bot", "-c", "user.email=dashboard-bot@users.noreply.github.com",
+                 "commit-tree", tree, "-m", "data update")
+    git("push", "-q", "-f", "origin", f"{commit}:refs/heads/{branch}")
+
+
+if __name__ == "__main__":
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.enc.json")
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(encrypt(payload, env("DASH_PASSWORD")), f)
-    print(f"wrote {len(payload['rows'])} rows, {len(payload['campaigns'])} campaigns")
+    every = int(os.environ.get("LOOP_MINUTES", "0") or 0)       # 0 = run once (old behaviour)
+    run_for = int(os.environ.get("RUN_FOR_MINUTES", "345") or 345)
+    full_every = int(os.environ.get("FULL_EVERY", "6") or 6)     # every Nth refresh pulls the whole window again
+    branch = os.environ.get("DATA_BRANCH", "")
+    start, n, prev = time.time(), 0, None
+    while True:
+        t0 = time.time()
+        try:
+            prev = build(prev, full=(n % full_every == 0))
+            with open(out, "w", encoding="utf-8") as f:
+                json.dump(encrypt(prev, env("DASH_PASSWORD")), f)
+            if branch:
+                publish_branch(out, branch)
+            m = prev.get("meta")
+            print(f"[{prev['generated_at']}] snap {len(prev['rows'])} rows" + (f", meta {len(m['rows'])} rows" if m else "")
+                  + (" (full)" if n % full_every == 0 else ""), flush=True)
+        except SystemExit as e:
+            if not every:
+                raise
+            print(f"::warning::refresh failed: {e}", flush=True)
+        except Exception as e:
+            if not every:
+                raise
+            print(f"::warning::refresh failed: {e}", flush=True)
+        n += 1
+        if not every or time.time() - start + every * 60 > run_for * 60:
+            break
+        time.sleep(max(5, every * 60 - (time.time() - t0)))

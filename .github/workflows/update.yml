@@ -1,8 +1,10 @@
-name: Update Snapchat data
+name: Update ad data
 
+# One job refreshes Snap (and Meta) every 5 minutes for ~5h45m, then the next queued job takes over.
+# Scheduled runs only restart the loop; GitHub often delays them, so a PC watchdog also dispatches it.
 on:
   schedule:
-    - cron: "7,37 * * * *"   # every 30 min at :07 and :37 (exact :00/:30 runs get skipped when GitHub is busy)
+    - cron: "7 */2 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -15,13 +17,14 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -q httpx cryptography tzdata
-      - name: Pull Snap stats and encrypt
+      - name: Refresh every 5 minutes and push to the data branch
         env:
           SNAP_CLIENT_ID: ${{ secrets.SNAP_CLIENT_ID }}
           SNAP_CLIENT_SECRET: ${{ secrets.SNAP_CLIENT_SECRET }}
@@ -30,12 +33,7 @@ jobs:
           DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
           META_TOKEN: ${{ secrets.META_TOKEN }}
           META_AD_ACCOUNT_ID: act_9553011628052246
+          LOOP_MINUTES: "5"
+          RUN_FOR_MINUTES: "345"
+          DATA_BRANCH: data
         run: python build_static.py
-      - name: Commit data
-        run: |
-          git config user.name "dashboard-bot"
-          git config user.email "dashboard-bot@users.noreply.github.com"
-          git add data.enc.json
-          git commit -m "data update" || echo "no changes"
-          git pull --rebase -q
-          git push

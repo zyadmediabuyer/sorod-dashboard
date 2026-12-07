@@ -13,9 +13,22 @@
     return JSON.parse(new TextDecoder().decode(plain));
   }
 
+  // The ad data is refreshed every 5 minutes on the `data` branch (pushing to main would rebuild Pages each time).
+  // GitHub's API serves it fresh; raw.githubusercontent.com (5-min cache) and the copy on Pages are fallbacks.
+  const REPO = "zyadmediabuyer/sorod-dashboard";
+  const SOURCES = [
+    ["https://api.github.com/repos/" + REPO + "/contents/data.enc.json?ref=data", { headers: { Accept: "application/vnd.github.raw" } }],
+    ["https://raw.githubusercontent.com/" + REPO + "/data/data.enc.json", {}],
+    ["data.enc.json", {}],
+  ];
   async function fetchEnc() {
-    const r = await fetch("data.enc.json?t=" + Date.now(), { cache: "no-store" });
-    return r.json();
+    for (const [url, opt] of SOURCES) {
+      try {
+        const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store", ...opt });
+        if (r.ok) { const j = await r.json(); if (j && j.data) return j; }
+      } catch (e) { /* try the next source */ }
+    }
+    throw new Error("no data source");
   }
 
   // Salla daily totals (orders, sales), published twice a day from the store reports
@@ -114,11 +127,19 @@
     let DATA = await decrypt(enc, pw), SALLA = await loadSalla(pw);
     installShim(() => DATA, () => SALLA);
     // keep the data fresh while the page stays open (Actions rewrites the file every ~30 min)
-    setInterval(async () => { try { DATA = await decrypt(await fetchEnc(), pw); SALLA = (await loadSalla(pw)) || SALLA; } catch (e) {} }, 10 * 60 * 1000);
+    // re-read every 2 minutes (Snap/Meta refresh every 5) and redraw only when the data actually changed
+    setInterval(async () => {
+      try {
+        const D2 = await decrypt(await fetchEnc(), pw), S2 = (await loadSalla(pw)) || SALLA;
+        const changed = D2.generated_at !== DATA.generated_at || (S2 && S2.generated_at) !== (SALLA && SALLA.generated_at);
+        DATA = D2; SALLA = S2;
+        if (changed && typeof load === "function") load();
+      } catch (e) {}
+    }, 2 * 60 * 1000);
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=5", "assets/app.js?v=5", "assets/client.js?v=5"]);
+    await loadScripts(["assets/charts.js?v=6", "assets/app.js?v=6", "assets/client.js?v=6"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();
