@@ -28,6 +28,8 @@ jobs:
           SNAP_REFRESH_TOKEN: ${{ secrets.SNAP_REFRESH_TOKEN }}
           SNAP_AD_ACCOUNT_ID: ${{ secrets.SNAP_AD_ACCOUNT_ID }}
           DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          META_AD_ACCOUNT_ID: act_9553011628052246
         run: python build_static.py
       - name: Commit data
         run: |

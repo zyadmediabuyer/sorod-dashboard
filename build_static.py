@@ -88,8 +88,83 @@ def encrypt(obj, password):
     return {"v": 1, "iter": ITER, "salt": b64(salt), "iv": b64(iv), "data": b64(ct)}
 
 
+META_API = "https://graph.facebook.com/" + os.environ.get("META_API_VERSION", "v23.0").strip()
+# first match wins, so a purchase is never counted twice (omni_* already includes the pixel + CAPI events)
+META_PURCH = ("omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase")
+META_ATC = ("omni_add_to_cart", "add_to_cart", "offsite_conversion.fb_pixel_add_to_cart")
+META_CHK = ("omni_initiated_checkout", "initiate_checkout", "offsite_conversion.fb_pixel_initiate_checkout")
+
+
+def meta_get(c, url, params=None):
+    r = c.get(url, params=params)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Meta {r.status_code}: {r.text[:300]}")
+    return r.json()
+
+
+def meta_paged(c, path, params):
+    d = meta_get(c, META_API + path, params)
+    out = list(d.get("data", []))
+    while d.get("paging", {}).get("next"):
+        d = meta_get(c, d["paging"]["next"])
+        out += d.get("data", [])
+    return out
+
+
+def pick(actions, keys):
+    m = {a.get("action_type"): float(a.get("value") or 0) for a in actions or []}
+    for k in keys:
+        if k in m:
+            return m[k]
+    return 0.0
+
+
+def pull_meta():
+    """Meta daily stats per campaign. Returns None when META_TOKEN is not set (page then shows Meta as pending)."""
+    tok = os.environ.get("META_TOKEN", "").strip()
+    if not tok:
+        return None
+    aid = env("META_AD_ACCOUNT_ID", "act_9553011628052246")
+    if not aid.startswith("act_"):
+        aid = "act_" + aid
+    days = int(env("DAYS", "90"))
+    with httpx.Client(timeout=120, headers={"Authorization": f"Bearer {tok}"}) as c:
+        acc = meta_get(c, f"{META_API}/{aid}", {"fields": "currency,timezone_name,name"})
+        tz = ZoneInfo(acc.get("timezone_name") or "Asia/Riyadh")
+        camps = {x["id"]: {"name": x.get("name"), "status": x.get("effective_status")}
+                 for x in meta_paged(c, f"/{aid}/campaigns", {"fields": "name,effective_status", "limit": 500})}
+        today = dt.datetime.now(tz).date()
+        a = today - dt.timedelta(days=days - 1)
+        rows = []
+        while a <= today:
+            b = min(today, a + dt.timedelta(days=29))
+            for x in meta_paged(c, f"/{aid}/insights", {
+                    "level": "campaign", "time_increment": 1, "limit": 500,
+                    "time_range": json.dumps({"since": a.isoformat(), "until": b.isoformat()}),
+                    "fields": "campaign_id,campaign_name,spend,impressions,inline_link_clicks,actions,action_values"}):
+                spend, imp = float(x.get("spend") or 0), int(x.get("impressions") or 0)
+                purch = pick(x.get("actions"), META_PURCH)
+                if not (spend or imp or purch):
+                    continue
+                camps.setdefault(x["campaign_id"], {"name": x.get("campaign_name"), "status": ""})
+                rows.append([x["date_start"], x["campaign_id"], round(spend, 4), imp, int(x.get("inline_link_clicks") or 0),
+                             int(pick(x.get("actions"), META_ATC)), int(pick(x.get("actions"), META_CHK)),
+                             int(purch), round(pick(x.get("action_values"), META_PURCH), 4)])
+            a = b + dt.timedelta(days=1)
+    return {"currency": acc.get("currency", "SAR"), "timezone": acc.get("timezone_name"), "account": acc.get("name"),
+            "campaigns": camps, "rows": rows}
+
+
 if __name__ == "__main__":
     payload = pull()
+    try:
+        meta = pull_meta()
+    except Exception as e:  # a Meta failure must not stop the Snap update
+        print(f"::warning::Meta pull failed: {e}")
+        meta = None
+    if meta:
+        payload["meta"] = meta
+        print(f"meta: {len(meta['rows'])} rows, {len(meta['campaigns'])} campaigns, currency {meta['currency']}")
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data.enc.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(encrypt(payload, env("DASH_PASSWORD")), f)

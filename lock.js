@@ -33,46 +33,62 @@
   function span(a, b) { return Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5) + 1; }
 
   function build(DATA, SALLA, from, to) {
-    const fx = (DATA.currency || "USD").toUpperCase() === "USD" ? DATA.usd_to_sar : 1;
     const days = span(from, to);
     const pTo = addDays(from, -1), pFrom = addDays(pTo, -(days - 1));
-    const rows = DATA.rows.map(r => ({ date: r[0], cid: r[1], spend: r[2] * fx, native: r[2], imp: r[3], clicks: r[4], atc: r[5], chk: r[6], purch: r[7], value: r[8] * fx }));
-    const inR = (a, b) => rows.filter(r => r.date >= a && r.date <= b);
-    const cur = inR(from, to), prev = inR(pFrom, pTo);
     const sum = (rs, k) => rs.reduce((s, r) => s + r[k], 0);
+    // one source per ad platform: Snap (always) and Meta (once its token is set in the workflow)
+    const SRC = [{ key: "snap", label: "Snapchat", d: DATA }];
+    if (DATA.meta && DATA.meta.rows) SRC.push({ key: "meta", label: "Meta", d: DATA.meta });
+    SRC.forEach(p => {
+      const fx = (p.d.currency || "USD").toUpperCase() === "USD" ? DATA.usd_to_sar : 1;
+      p.rows = p.d.rows.map(r => ({ date: r[0], cid: r[1], spend: r[2] * fx, native: r[2], imp: r[3], clicks: r[4], atc: r[5], chk: r[6], purch: r[7], value: r[8] * fx }));
+      p.cur = p.rows.filter(r => r.date >= from && r.date <= to);
+      p.prev = p.rows.filter(r => r.date >= pFrom && r.date <= pTo);
+    });
     const sRows = SALLA ? SALLA.rows.map(r => ({ date: r[0], orders: r[1], cancelled: r[2], gross: r[3], net: r[5] != null ? r[5] : r[3] })) : [];
     const sIn = (a, b) => sRows.filter(r => r.date >= a && r.date <= b);
     const sTot = (a, b) => { const rs = sIn(a, b); return { sales: rs.reduce((x, r) => x + r.gross, 0), net: rs.reduce((x, r) => x + r.net, 0), orders: rs.reduce((x, r) => x + r.orders, 0) }; };
-    const k = (rs, a, b) => { const sp = sum(rs, "spend"), rv = sum(rs, "value"), pu = sum(rs, "purch");
-      const o = { spend_snap: sp, rev_snap: rv, purch_snap: pu, roas_snap: div(rv, sp), cpa_snap: div(sp, pu) };
-      if (SALLA) { const t = sTot(a, b); Object.assign(o, { sales: t.sales, net_sales: t.net, discounts: t.sales - t.net, orders: t.orders, aov: div(t.net, t.orders), snap_share: div(rv, t.net) }); }
+    const k = (part, a, b) => {
+      const o = {};
+      let sp = 0, rv = 0, pu = 0;
+      SRC.forEach(p => { const rs = p[part], s = sum(rs, "spend"), v = sum(rs, "value"), n = sum(rs, "purch");
+        Object.assign(o, { ["spend_" + p.key]: s, ["rev_" + p.key]: v, ["purch_" + p.key]: n, ["roas_" + p.key]: div(v, s), ["cpa_" + p.key]: div(s, n) });
+        sp += s; rv += v; pu += n; });
+      Object.assign(o, { spend: sp, rev: rv, purch: pu, roas: div(rv, sp), cpa: div(sp, pu) });
+      if (SALLA) { const t = sTot(a, b); Object.assign(o, { sales: t.sales, net_sales: t.net, discounts: t.sales - t.net, orders: t.orders, aov: div(t.net, t.orders),
+        snap_share: div(o.rev_snap, t.net), ads_share: div(rv, t.net), mer: div(t.net, sp) }); }
       return o; };
     const daily = [];
     for (let i = 0; i < days; i++) {
-      const d = addDays(from, i), rs = cur.filter(r => r.date === d);
-      const sd = sRows.find(r => r.date === d);
-      daily.push({ date: d, spend_snap: sum(rs, "spend"), rev_snap: sum(rs, "value"), purch_snap: sum(rs, "purch"),
-        sales: sd ? sd.gross : (SALLA ? 0 : null), net_sales: sd ? sd.net : (SALLA ? 0 : null), orders: sd ? sd.orders : (SALLA ? 0 : null) });
+      const d = addDays(from, i), sd = sRows.find(r => r.date === d);
+      const row = { date: d, spend: 0, rev: 0, purch: 0,
+        sales: sd ? sd.gross : (SALLA ? 0 : null), net_sales: sd ? sd.net : (SALLA ? 0 : null), orders: sd ? sd.orders : (SALLA ? 0 : null) };
+      SRC.forEach(p => { const rs = p.cur.filter(r => r.date === d), s = sum(rs, "spend"), v = sum(rs, "value"), n = sum(rs, "purch");
+        row["spend_" + p.key] = s; row["rev_" + p.key] = v; row["purch_" + p.key] = n; row.spend += s; row.rev += v; row.purch += n; });
+      daily.push(row);
     }
-    const t = { spend: sum(cur, "spend"), native: sum(cur, "native"), imp: sum(cur, "imp"), clicks: sum(cur, "clicks"),
-      atc: sum(cur, "atc"), chk: sum(cur, "chk"), purch: sum(cur, "purch"), value: sum(cur, "value") };
-    const snap = { key: "snap", label: "Snapchat", spend: t.spend, spend_native: t.native, native_currency: DATA.currency, timezone: DATA.timezone,
-      impressions: t.imp, clicks: t.clicks, atc: t.atc, checkouts: t.chk, purchases: t.purch, revenue: t.value,
-      roas: div(t.value, t.spend), cpa: div(t.spend, t.purch), ctr: div(t.clicks, t.imp), cpm: div(t.spend * 1000, t.imp),
-      cpc: div(t.spend, t.clicks), cvr: div(t.purch, t.clicks), aov: div(t.value, t.purch) };
+    const platforms = SRC.map(p => {
+      const c = p.cur, t = { spend: sum(c, "spend"), native: sum(c, "native"), imp: sum(c, "imp"), clicks: sum(c, "clicks"),
+        atc: sum(c, "atc"), chk: sum(c, "chk"), purch: sum(c, "purch"), value: sum(c, "value") };
+      return { key: p.key, label: p.label, spend: t.spend, spend_native: t.native, native_currency: p.d.currency, timezone: p.d.timezone,
+        impressions: t.imp, clicks: t.clicks, atc: t.atc, checkouts: t.chk, purchases: t.purch, revenue: t.value,
+        roas: div(t.value, t.spend), cpa: div(t.spend, t.purch), ctr: div(t.clicks, t.imp), cpm: div(t.spend * 1000, t.imp),
+        cpc: div(t.spend, t.clicks), cvr: div(t.purch, t.clicks), aov: div(t.value, t.purch) };
+    });
     const byC = {};
-    cur.forEach(r => {
-      const c = byC[r.cid] = byC[r.cid] || { platform: "snap", id: r.cid, name: (DATA.campaigns[r.cid] || {}).name || r.cid,
-        status: (DATA.campaigns[r.cid] || {}).status || "", spend: 0, impressions: 0, clicks: 0, atc: 0, checkouts: 0, purchases: 0, revenue: 0, s: {} };
+    SRC.forEach(p => p.cur.forEach(r => {
+      const meta = p.d.campaigns[r.cid] || {};
+      const c = byC[p.key + r.cid] = byC[p.key + r.cid] || { platform: p.key, id: r.cid, name: meta.name || r.cid,
+        status: meta.status || "", spend: 0, impressions: 0, clicks: 0, atc: 0, checkouts: 0, purchases: 0, revenue: 0, s: {} };
       c.spend += r.spend; c.impressions += r.imp; c.clicks += r.clicks; c.atc += r.atc; c.checkouts += r.chk; c.purchases += r.purch; c.revenue += r.value;
       c.s[r.date] = (c.s[r.date] || 0) + r.spend;
-    });
+    }));
     const campaigns = Object.values(byC).filter(c => c.spend > 0).map(c => ({ ...c,
       roas: div(c.revenue, c.spend), cpa: div(c.spend, c.purchases), ctr: div(c.clicks, c.impressions), cpm: div(c.spend * 1000, c.impressions),
       series: daily.map(d => c.s[d.date] || 0) }));
     return { view: "client", mode: "live", store: "سرود", usd_to_sar: DATA.usd_to_sar,
-      range: { from, to, days, prev_from: pFrom, prev_to: pTo }, kpi: k(cur, from, to), prev: k(prev, pFrom, pTo), daily, salla: SALLA ? { updated_at: SALLA.generated_at } : null, platforms: [snap], campaigns,
-      sync: { snap: DATA.generated_at.replace("+03:00", ""), ...(SALLA ? { salla: SALLA.generated_at.replace("+03:00", "") } : {}) }, errors: [], sync_running: false };
+      range: { from, to, days, prev_from: pFrom, prev_to: pTo }, kpi: k("cur", from, to), prev: k("prev", pFrom, pTo), daily, salla: SALLA ? { updated_at: SALLA.generated_at } : null, platforms, campaigns,
+      sync: { snap: DATA.generated_at.replace("+03:00", ""), ...(DATA.meta ? { meta: DATA.generated_at.replace("+03:00", "") } : {}), ...(SALLA ? { salla: SALLA.generated_at.replace("+03:00", "") } : {}) }, errors: [], sync_running: false };
   }
 
   function installShim(getData, getSalla) {
@@ -102,7 +118,7 @@
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=4", "assets/app.js?v=4", "assets/client.js?v=4"]);
+    await loadScripts(["assets/charts.js?v=5", "assets/app.js?v=5", "assets/client.js?v=5"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();
