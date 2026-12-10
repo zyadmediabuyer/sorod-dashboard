@@ -99,7 +99,23 @@
     const campaigns = Object.values(byC).filter(c => c.spend > 0).map(c => ({ ...c,
       roas: div(c.revenue, c.spend), cpa: div(c.spend, c.purchases), ctr: div(c.clicks, c.impressions), cpm: div(c.spend * 1000, c.impressions),
       series: daily.map(d => c.s[d.date] || 0) }));
-    return { view: "client", mode: "live", store: "سرود", usd_to_sar: DATA.usd_to_sar,
+    // current month (Riyadh calendar), independent of the selected range: feeds the monthly target card
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
+    const mFrom = today.slice(0, 8) + "01";
+    const dim = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7), 0)).getUTCDate();
+    const month = { from: mFrom, today, dim, dom: +today.slice(8, 10), spend: 0, spend_by: {}, days: [] };
+    for (let i = 0; i < dim; i++) {
+      const d = addDays(mFrom, i), sd = sRows.find(r => r.date === d), future = d > today;
+      const sp = {}; SRC.forEach(p => { sp[p.key] = future ? 0 : sum(p.rows.filter(r => r.date === d), "spend"); });
+      month.days.push({ date: d, future, sales: future ? null : (sd ? sd.gross : 0), orders: future ? null : (sd ? sd.orders : 0),
+        spend: future ? null : Object.values(sp).reduce((a, b) => a + b, 0) });
+      SRC.forEach(p => { month.spend_by[p.key] = (month.spend_by[p.key] || 0) + sp[p.key]; });
+    }
+    month.spend = Object.values(month.spend_by).reduce((a, b) => a + b, 0);
+    month.sales = month.days.reduce((a, d) => a + (d.sales || 0), 0);
+    month.orders = month.days.reduce((a, d) => a + (d.orders || 0), 0);
+    month.salla_last = sRows.length ? sRows[sRows.length - 1].date : null;
+    return { view: "client", mode: "live", store: "سرود", usd_to_sar: DATA.usd_to_sar, month,
       range: { from, to, days, prev_from: pFrom, prev_to: pTo }, kpi: k("cur", from, to), prev: k("prev", pFrom, pTo), daily, salla: SALLA ? { updated_at: SALLA.generated_at } : null, platforms, campaigns,
       sync: { snap: DATA.generated_at.replace("+03:00", ""), ...(DATA.meta ? { meta: DATA.generated_at.replace("+03:00", "") } : {}), ...(SALLA ? { salla: SALLA.generated_at.replace("+03:00", "") } : {}) }, errors: [], sync_running: false };
   }
@@ -139,7 +155,7 @@
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=6", "assets/app.js?v=6", "assets/client.js?v=6"]);
+    await loadScripts(["assets/charts.js?v=7", "assets/app.js?v=7", "assets/client.js?v=7"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();

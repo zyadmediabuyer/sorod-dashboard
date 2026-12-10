@@ -12,6 +12,30 @@
   document.querySelector(".top-actions").insertAdjacentHTML("beforeend", '<a class="logout" href="/logout">خروج</a>');
   const campHeadP = document.querySelector("#campTable").closest("section").querySelector(".card-h p");
 
+  // monthly target (Salla gross sales) and the ROAS goal: all-platform spend against total website sales
+  const TARGET = { sales: 300000, roas: 4 };
+  const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+  document.querySelector(".filters").insertAdjacentHTML("beforebegin", '<section class="card goal" id="goal" hidden></section>');
+  document.querySelector("#platforms").insertAdjacentHTML("beforebegin", '<section class="card" id="compare" hidden></section>');
+
+  // light / dark switch, remembered on this device (index.html applies the saved choice before first paint)
+  const SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const MOON = '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+  const root = document.documentElement;
+  document.querySelector(".top-actions").insertAdjacentHTML("afterbegin", '<button class="btn ghost" id="themeBtn"></button>');
+  const themeBtn = document.getElementById("themeBtn");
+  const paintThemeBtn = () => {
+    const light = root.dataset.theme === "light";
+    themeBtn.innerHTML = (light ? MOON : SUN) + (light ? "الوضع الليلي" : "الوضع النهاري");
+  };
+  paintThemeBtn();
+  themeBtn.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    try { localStorage.setItem("sorod_theme", root.dataset.theme); } catch (e) {}
+    paintThemeBtn();
+    if (state.data) render();
+  });
+
   const neutral = v => `<span class="roas">${x2(v)}</span>`;
   const platOf = (D, key) => D.platforms.find(p => p.key === key);
   const hasMeta = D => !!platOf(D, "meta");
@@ -26,8 +50,10 @@
     $("#cmpText").innerHTML = `${D.range.days} يوم · مقارنة بالفترة السابقة <span class="num">${D.range.prev_from} → ${D.range.prev_to}</span>`;
     renderSync(D);
     $("#syncText").textContent = $("#syncText").textContent.replace(" · مباشر", "").replace(" · تجريبي", "");
+    renderGoal(D);
     renderKPIs(D);
     renderTrend(D);
+    renderCompare(D);
     renderPlatforms(D);
     renderCampaigns(D);
     const m = platOf(D, "meta");
@@ -37,6 +63,112 @@
       <span>بيانات الإعلانات تتحدث تلقائيًا كل 5 دقائق</span>
       ${D.salla ? `<span>أرقام متجر سلة من تقارير المتجر بتوقيت الرياض، وتتحدث مرتين يوميًا (10 صباحًا و10 مساءً)، آخر تحديث <span class="num">${(D.salla.updated_at || "").replace("T", " ").slice(0, 16)}</span></span>` : ""}`;
   };
+
+  /* ── monthly target: progress, what is left, what each remaining day needs, and the ROAS budget ── */
+  function renderGoal(D) {
+    const M = D.month, host = $("#goal");
+    if (!M || !D.salla) { host.hidden = true; return; }
+    host.hidden = false;
+    const T = TARGET.sales, R = TARGET.roas;
+    const done = M.sales, left = Math.max(T - done, 0);
+    const daysLeft = M.dim - M.dom + 1;                       // today still counts as a selling day
+    const perDay = left / daysLeft;
+    // pace and ROAS use finished days only: today's ad spend updates every 5 minutes, Salla twice a day
+    const past = M.days.filter(d => d.date < M.today);
+    const fin = past.length ? past : M.days.filter(d => !d.future);
+    const salesF = fin.reduce((a, d) => a + d.sales, 0), spendF = fin.reduce((a, d) => a + d.spend, 0);
+    const expF = T * fin.length / M.dim, gap = salesF - expF;
+    const avg = salesF / fin.length, forecast = avg * M.dim;
+    const roas = spendF ? salesF / spendF : null;
+    const budget = T / R, budgetLeft = budget - M.spend;
+    const plan = T / M.dim;
+    const ok = (good, txt) => `<span class="tag ${good ? "good" : "bad"}">${txt}</span>`;
+    const finLbl = past.length ? "حتى نهاية أمس" : "اليوم";
+    const split = Object.keys(M.spend_by).length > 1 ? Object.entries(M.spend_by).map(([k, v]) => `${PL[k]} ${sar(v, true)}`).join(" · ") : "";
+    const mName = MONTHS[+M.today.slice(5, 7) - 1];
+
+    host.innerHTML = `
+      <header class="card-h">
+        <div><h2>هدف شهر ${mName}</h2><p>هدف المبيعات <b class="num">${sar(T)}</b> ر.س، وهدف العائد <b class="num">${R}x</b> (إجمالي مبيعات المتجر ÷ إنفاق كل المنصات)</p></div>
+        <span class="count">اليوم ${M.dom} من ${M.dim}</span>
+      </header>
+      <div class="goal-grid">
+        <div class="goal-main">
+          <div class="pace-top">
+            <div><small class="lbl">المحقق من المبيعات</small><div class="big">${sar(done)} <small>/ ${sar(T, true)} ر.س</small></div></div>
+            <div class="big pctv">${pct(done / T, 1)}</div>
+          </div>
+          <div class="bar"><b style="width:${Math.min(done / T, 1) * 100}%"></b><em style="inset-inline-start:${expF / T * 100}%" title="المفروض ${finLbl}"></em></div>
+          <div class="bar-cap"><span>الخط العمودي = المفروض نكون وصلنا له ${finLbl} (${sar(expF)} ر.س)</span></div>
+          <div class="g-tiles">
+            <div><small>المتبقي من الهدف</small><b>${sar(left)}</b><span>ر.س</span></div>
+            <div class="hl"><small>المطلوب يوميًا من اليوم</small><b>${sar(perDay)}</b><span>ر.س لمدة ${daysLeft} ${daysLeft > 10 || daysLeft < 3 ? "يوم" : "أيام"}</span></div>
+            <div><small>متوسطنا اليومي الفعلي</small><b>${sar(avg)}</b><span>${ok(avg >= plan, `الخطة ${sar(plan)} يوميًا`)}</span></div>
+            <div><small>الفرق عن الخطة ${finLbl}</small><b class="${gap >= 0 ? "pos" : "neg"}">${gap >= 0 ? "+" : "−"}${sar(Math.abs(gap))}</b><span>${gap >= 0 ? "متقدمين على الخطة" : "متأخرين عن الخطة"}</span></div>
+            <div><small>المتوقع نهاية الشهر بنفس المعدل</small><b>${sar(forecast)}</b><span>${ok(forecast >= T, pct(forecast / T, 0) + " من الهدف")}</span></div>
+            <div><small>طلبات الشهر</small><b>${nf(M.orders)}</b><span>متوسط الطلب ${sar(M.orders ? done / M.orders : null)} ر.س</span></div>
+          </div>
+        </div>
+        <div class="goal-roas">
+          <small class="lbl">العائد الفعلي للشهر ${finLbl}</small>
+          <div class="big ${roas != null && roas >= R ? "pos" : "neg"}">${x2(roas)}</div>
+          <div>${ok(roas != null && roas >= R, roas == null ? "–" : roas >= R ? `فوق الهدف ${R}x` : `تحت الهدف ${R}x`)}</div>
+          <ul>
+            <li><span>إنفاق الإعلانات هذا الشهر</span><b>${sar(M.spend)}</b></li>
+            ${split ? `<li class="sub"><span>${split}</span></li>` : ""}
+            <li><span>ميزانية الشهر عند عائد ${R}x</span><b>${sar(budget)}</b></li>
+            <li><span>المتبقي من الميزانية</span><b class="${budgetLeft >= 0 ? "" : "neg"}">${sar(budgetLeft)}</b></li>
+            <li><span>الإنفاق اليومي المناسب للباقي</span><b>${sar(Math.max(budgetLeft, 0) / daysLeft)}</b></li>
+          </ul>
+        </div>
+      </div>
+      <div class="legend"><span><i style="background:${C.salla}"></i>المبيعات التراكمية</span><span><i class="dash"></i>خط الهدف</span></div>
+      <div class="chart goal-chart" id="goalChart"></div>`;
+    let acc = 0;
+    const cum = M.days.map(d => d.future ? null : (acc += d.sales));
+    Charts.timeChart($("#goalChart"), { type: "line", labels: M.days.map(d => d.date), fmt: (v, ax) => sar(v, ax || false),
+      series: [{ label: "المبيعات التراكمية", color: C.salla, values: cum, area: true },
+               { label: "خط الهدف", color: "var(--text-secondary)", values: M.days.map((d, i) => T * (i + 1) / M.dim), dash: true }] });
+  }
+
+  /* ── platforms vs Salla, stacked: each platform's own numbers, then the store's real totals ── */
+  function renderCompare(D) {
+    const host = $("#compare"), k = D.kpi;
+    if (!D.salla) { host.hidden = true; return; }
+    host.hidden = false;
+    const row = r => `
+      <div class="cmp-row" style="--c:${r.c}">
+        <div class="cmp-name"><i></i><div><b>${r.name}</b><small>${r.sub}</small></div></div>
+        <div><small>الإنفاق</small><b>${sar(r.spend)}</b></div>
+        <div><small>${r.key === "salla" ? "الطلبات الفعلية" : "الطلبات"}</small><b>${nf(r.orders)}</b></div>
+        <div><small>${r.key === "salla" ? "المبيعات" : "الإيراد"}</small><b>${sar(r.rev)}</b></div>
+        <div><small>ROAS</small><b class="${r.key === "salla" ? (r.roas >= TARGET.roas ? "pos" : "neg") : ""}">${x2(r.roas)}</b></div>
+        <div><small>تكلفة الطلب</small><b>${sar(r.cpa)}</b></div>
+        <div><small>متوسط الطلب</small><b>${sar(r.aov)}</b></div>
+      </div>`;
+    const rows = D.platforms.map(p => ({ key: p.key, name: p.label, c: C[p.key], sub: "كما تسجلها المنصة",
+      spend: p.spend, orders: p.purchases, rev: p.revenue, roas: p.roas, cpa: p.cpa, aov: p.aov }));
+    if (rows.length > 1) rows.push({ key: "ads", name: "المنصات مجتمعة", c: "var(--text-secondary)", sub: "مجموع ما سجلته المنصات",
+      spend: k.spend, orders: k.purch, rev: k.rev, roas: k.roas, cpa: k.cpa, aov: k.purch ? k.rev / k.purch : null });
+    rows.push({ key: "salla", name: "سلة", c: C.salla, sub: "الأرقام الفعلية للمتجر",
+      spend: k.spend, orders: k.orders, rev: k.sales, roas: k.spend ? k.sales / k.spend : null, cpa: k.orders ? k.spend / k.orders : null, aov: k.orders ? k.sales / k.orders : null });
+
+    const po = k.purch, so = k.orders, diff = po - so, max = Math.max(po, so, 1);
+    const verdict = !so && !po ? "لا توجد طلبات في هذه الفترة"
+      : diff > 0 ? `المنصات سجّلت <b class="num">${nf(diff)}</b> طلب أكثر من طلبات سلة الفعلية، لأن العميل الواحد قد يشاهد إعلان أكثر من منصة فتنسب كل منصة الطلب لنفسها`
+      : diff < 0 ? `سلة سجّلت <b class="num">${nf(-diff)}</b> طلب أكثر مما سجلته المنصات، وهي طلبات جاءت من مصادر أخرى (بحث، زيارة مباشرة، تواصل) أو لم تلتقطها المنصات`
+      : "طلبات المنصات مطابقة لطلبات سلة في هذه الفترة";
+    host.innerHTML = `
+      <header class="card-h"><div><h2>مقارنة المنصات بسلة</h2><p>أرقام كل منصة كما تسجلها لنفسها، وتحتها أرقام المتجر الفعلية لنفس الفترة. عائد سلة = إجمالي المبيعات ÷ إنفاق كل المنصات</p></div></header>
+      <div class="cmp-list">${rows.map(row).join("")}</div>
+      <div class="cmp-verdict">
+        <div class="cmp-bars">
+          <div><span>طلبات المنصات</span><i><b style="width:${po / max * 100}%;background:${C.meta}"></b></i><em class="num">${nf(po)}</em></div>
+          <div><span>طلبات سلة</span><i><b style="width:${so / max * 100}%;background:${C.salla}"></b></i><em class="num">${nf(so)}</em></div>
+        </div>
+        <p>${verdict}</p>
+      </div>`;
+  }
 
   window.renderKPIs = function (D) {
     const k = D.kpi, p = D.prev, days = D.daily, both = hasMeta(D);
