@@ -76,10 +76,10 @@
     // pace and ROAS use finished days only: today's ad spend updates every 5 minutes, Salla twice a day
     const past = M.days.filter(d => d.date < M.today);
     const fin = past.length ? past : M.days.filter(d => !d.future);
-    const salesF = fin.reduce((a, d) => a + d.net, 0), grossF = fin.reduce((a, d) => a + d.sales, 0), spendF = fin.reduce((a, d) => a + d.spend, 0);
+    const salesF = fin.reduce((a, d) => a + d.net, 0), spendF = fin.reduce((a, d) => a + d.spend, 0);
     const expF = T * fin.length / M.dim, gap = salesF - expF;
     const avg = salesF / fin.length, forecast = avg * M.dim;
-    const roas = spendF ? grossF / spendF : null;
+    const roas = spendF ? salesF / spendF : null;
     const budget = T / R, budgetLeft = budget - M.spend;
     const plan = T / M.dim;
     const ok = (good, txt) => `<span class="tag ${good ? "good" : "bad"}">${txt}</span>`;
@@ -89,7 +89,7 @@
 
     host.innerHTML = `
       <header class="card-h">
-        <div><h2>هدف شهر ${mName}</h2><p>هدف صافي المبيعات (بعد الخصومات) <b class="num">${sar(T)}</b> ر.س، وهدف العائد <b class="num">${R}x</b> (إجمالي مبيعات المتجر ÷ إنفاق كل المنصات)</p></div>
+        <div><h2>هدف شهر ${mName}</h2><p>هدف صافي المبيعات (بعد الخصومات) <b class="num">${sar(T)}</b> ر.س، وهدف العائد <b class="num">${R}x</b> (صافي مبيعات المتجر ÷ إنفاق كل المنصات)</p></div>
         <span class="count">اليوم ${M.dom} من ${M.dim}</span>
       </header>
       <div class="goal-grid">
@@ -141,7 +141,7 @@
         <div class="cmp-name"><i></i><div><b>${r.name}</b><small>${r.sub}</small></div></div>
         <div><small>الإنفاق</small><b>${sar(r.spend)}</b></div>
         <div><small>${r.key === "salla" ? "الطلبات الفعلية" : "الطلبات"}</small><b>${nf(r.orders)}</b></div>
-        <div><small>${r.key === "salla" ? "المبيعات" : "الإيراد"}</small><b>${sar(r.rev)}</b></div>
+        <div><small>${r.key === "salla" ? "صافي المبيعات" : "الإيراد"}</small><b>${sar(r.rev)}</b></div>
         <div><small>ROAS</small><b class="${r.key === "salla" ? (r.roas >= TARGET.roas ? "pos" : "neg") : ""}">${x2(r.roas)}</b></div>
         <div><small>تكلفة الطلب</small><b>${sar(r.cpa)}</b></div>
         <div><small>متوسط الطلب</small><b>${sar(r.aov)}</b></div>
@@ -151,7 +151,7 @@
     if (rows.length > 1) rows.push({ key: "ads", name: "المنصات مجتمعة", c: "var(--text-secondary)", sub: "مجموع ما سجلته المنصات",
       spend: k.spend, orders: k.purch, rev: k.rev, roas: k.roas, cpa: k.cpa, aov: k.purch ? k.rev / k.purch : null });
     rows.push({ key: "salla", name: "سلة", c: C.salla, sub: "الأرقام الفعلية للمتجر",
-      spend: k.spend, orders: k.orders, rev: k.sales, roas: k.spend ? k.sales / k.spend : null, cpa: k.orders ? k.spend / k.orders : null, aov: k.orders ? k.sales / k.orders : null });
+      spend: k.spend, orders: k.orders, rev: k.net_sales, roas: k.spend ? k.net_sales / k.spend : null, cpa: k.orders ? k.spend / k.orders : null, aov: k.orders ? k.net_sales / k.orders : null });
 
     const po = k.purch, so = k.orders, diff = po - so, max = Math.max(po, so, 1);
     const verdict = !so && !po ? "لا توجد طلبات في هذه الفترة"
@@ -159,7 +159,7 @@
       : diff < 0 ? `سلة سجّلت <b class="num">${nf(-diff)}</b> طلب أكثر مما سجلته المنصات، وهي طلبات جاءت من مصادر أخرى (بحث، زيارة مباشرة، تواصل) أو لم تلتقطها المنصات`
       : "طلبات المنصات مطابقة لطلبات سلة في هذه الفترة";
     host.innerHTML = `
-      <header class="card-h"><div><h2>مقارنة المنصات بسلة</h2><p>أرقام كل منصة كما تسجلها لنفسها، وتحتها أرقام المتجر الفعلية لنفس الفترة. عائد سلة = إجمالي المبيعات ÷ إنفاق كل المنصات</p></div></header>
+      <header class="card-h"><div><h2>مقارنة المنصات بسلة</h2><p>أرقام كل منصة كما تسجلها لنفسها، وتحتها أرقام المتجر الفعلية لنفس الفترة. عائد سلة = صافي المبيعات بعد الخصومات ÷ إنفاق كل المنصات</p></div></header>
       <div class="cmp-list">${rows.map(row).join("")}</div>
       <div class="cmp-verdict">
         <div class="cmp-bars">
