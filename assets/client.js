@@ -70,16 +70,16 @@
     if (!M || !D.salla) { host.hidden = true; return; }
     host.hidden = false;
     const T = TARGET.sales, R = TARGET.roas;
-    const done = M.sales, left = Math.max(T - done, 0);
+    const done = M.net, left = Math.max(T - done, 0);
     const daysLeft = M.dim - M.dom + 1;                       // today still counts as a selling day
     const perDay = left / daysLeft;
     // pace and ROAS use finished days only: today's ad spend updates every 5 minutes, Salla twice a day
     const past = M.days.filter(d => d.date < M.today);
     const fin = past.length ? past : M.days.filter(d => !d.future);
-    const salesF = fin.reduce((a, d) => a + d.sales, 0), spendF = fin.reduce((a, d) => a + d.spend, 0);
+    const salesF = fin.reduce((a, d) => a + d.net, 0), grossF = fin.reduce((a, d) => a + d.sales, 0), spendF = fin.reduce((a, d) => a + d.spend, 0);
     const expF = T * fin.length / M.dim, gap = salesF - expF;
     const avg = salesF / fin.length, forecast = avg * M.dim;
-    const roas = spendF ? salesF / spendF : null;
+    const roas = spendF ? grossF / spendF : null;
     const budget = T / R, budgetLeft = budget - M.spend;
     const plan = T / M.dim;
     const ok = (good, txt) => `<span class="tag ${good ? "good" : "bad"}">${txt}</span>`;
@@ -89,13 +89,13 @@
 
     host.innerHTML = `
       <header class="card-h">
-        <div><h2>هدف شهر ${mName}</h2><p>هدف المبيعات <b class="num">${sar(T)}</b> ر.س، وهدف العائد <b class="num">${R}x</b> (إجمالي مبيعات المتجر ÷ إنفاق كل المنصات)</p></div>
+        <div><h2>هدف شهر ${mName}</h2><p>هدف صافي المبيعات (بعد الخصومات) <b class="num">${sar(T)}</b> ر.س، وهدف العائد <b class="num">${R}x</b> (إجمالي مبيعات المتجر ÷ إنفاق كل المنصات)</p></div>
         <span class="count">اليوم ${M.dom} من ${M.dim}</span>
       </header>
       <div class="goal-grid">
         <div class="goal-main">
           <div class="pace-top">
-            <div><small class="lbl">المحقق من المبيعات</small><div class="big">${sar(done)} <small>/ ${sar(T, true)} ر.س</small></div></div>
+            <div><small class="lbl">المحقق من صافي المبيعات</small><div class="big">${sar(done)} <small>/ ${sar(T, true)} ر.س</small></div></div>
             <div class="big pctv">${pct(done / T, 1)}</div>
           </div>
           <div class="bar"><b style="width:${Math.min(done / T, 1) * 100}%"></b><em style="inset-inline-start:${expF / T * 100}%" title="المفروض ${finLbl}"></em></div>
@@ -122,12 +122,12 @@
           </ul>
         </div>
       </div>
-      <div class="legend"><span><i style="background:${C.salla}"></i>المبيعات التراكمية</span><span><i class="dash"></i>خط الهدف</span></div>
+      <div class="legend"><span><i style="background:${C.salla}"></i>صافي المبيعات التراكمي</span><span><i class="dash"></i>خط الهدف</span></div>
       <div class="chart goal-chart" id="goalChart"></div>`;
     let acc = 0;
-    const cum = M.days.map(d => d.future ? null : (acc += d.sales));
+    const cum = M.days.map(d => d.future ? null : (acc += d.net));
     Charts.timeChart($("#goalChart"), { type: "line", labels: M.days.map(d => d.date), fmt: (v, ax) => sar(v, ax || false),
-      series: [{ label: "المبيعات التراكمية", color: C.salla, values: cum, area: true },
+      series: [{ label: "صافي المبيعات التراكمي", color: C.salla, values: cum, area: true },
                { label: "خط الهدف", color: "var(--text-secondary)", values: M.days.map((d, i) => T * (i + 1) / M.dim), dash: true }] });
   }
 

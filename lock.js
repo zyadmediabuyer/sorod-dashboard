@@ -107,12 +107,13 @@
     for (let i = 0; i < dim; i++) {
       const d = addDays(mFrom, i), sd = sRows.find(r => r.date === d), future = d > today;
       const sp = {}; SRC.forEach(p => { sp[p.key] = future ? 0 : sum(p.rows.filter(r => r.date === d), "spend"); });
-      month.days.push({ date: d, future, sales: future ? null : (sd ? sd.gross : 0), orders: future ? null : (sd ? sd.orders : 0),
+      month.days.push({ date: d, future, sales: future ? null : (sd ? sd.gross : 0), net: future ? null : (sd ? sd.net : 0), orders: future ? null : (sd ? sd.orders : 0),
         spend: future ? null : Object.values(sp).reduce((a, b) => a + b, 0) });
       SRC.forEach(p => { month.spend_by[p.key] = (month.spend_by[p.key] || 0) + sp[p.key]; });
     }
     month.spend = Object.values(month.spend_by).reduce((a, b) => a + b, 0);
     month.sales = month.days.reduce((a, d) => a + (d.sales || 0), 0);
+    month.net = month.days.reduce((a, d) => a + (d.net || 0), 0);
     month.orders = month.days.reduce((a, d) => a + (d.orders || 0), 0);
     month.salla_last = sRows.length ? sRows[sRows.length - 1].date : null;
     return { view: "client", mode: "live", store: "سرود", usd_to_sar: DATA.usd_to_sar, month,
@@ -155,7 +156,7 @@
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=7", "assets/app.js?v=7", "assets/client.js?v=7"]);
+    await loadScripts(["assets/charts.js?v=8", "assets/app.js?v=8", "assets/client.js?v=8"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();
