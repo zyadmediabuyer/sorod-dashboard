@@ -1,7 +1,7 @@
 /* Sorod live dashboard: fetch /api/data and render every block. */
 const $ = s => document.querySelector(s);
-const C = { meta: "#338ced", snap: "#d28e05", salla: "#00a888", muted: "#9aa1ad" };
-const PL = { meta: "Meta", snap: "Snapchat" };
+const C = { meta: "#338ced", snap: "#d28e05", google: "#8e7cf0", salla: "#00a888", muted: "#9aa1ad" };
+const PL = { meta: "Meta", snap: "Snapchat", google: "Google Ads" };
 const state = { from: null, to: null, preset: "14", trend: "sales", camp: "all", sort: { key: "spend", dir: -1 }, data: null };
 
 /* ── formatting ── */

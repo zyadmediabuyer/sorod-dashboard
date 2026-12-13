@@ -6,7 +6,7 @@
   document.body.classList.add("client");
   document.title = "سرود · أداء الحملات الإعلانية";
   document.querySelector("h1").innerHTML = "سرود <span>أداء الحملات الإعلانية</span>";
-  document.querySelector(".sub").textContent = "سلة · Snapchat · Meta";
+  document.querySelector(".sub").textContent = "سلة · Snapchat · Meta · Google Ads";
   const tabs = document.querySelectorAll("#trendTabs button");
   ["الإيراد", "الإنفاق", "العائد", "المشتريات"].forEach((t, i) => { tabs[i].textContent = t; });
   document.querySelector(".top-actions").insertAdjacentHTML("beforeend", '<a class="logout" href="/logout">خروج</a>');
@@ -39,13 +39,14 @@
   const neutral = v => `<span class="roas">${x2(v)}</span>`;
   const platOf = (D, key) => D.platforms.find(p => p.key === key);
   const hasMeta = D => !!platOf(D, "meta");
+  const multi = D => D.platforms.length > 1;   // more than one ad platform: show per-platform splits
   const keys = D => D.platforms.map(p => p.key);
 
   window.render = function () {
     const D = state.data;
-    const both = hasMeta(D);
+    const both = multi(D);
     campHeadP.textContent = both
-      ? "أرقام حملات سناب شات وميتا كما تظهر في مدير الإعلانات، قابلة للفرز بالضغط على عنوان العمود"
+      ? "أرقام حملات كل منصة كما تظهر في مدير الإعلانات، قابلة للفرز بالضغط على عنوان العمود"
       : "أرقام حملات سناب شات كما تظهر في مدير الإعلانات، قابلة للفرز بالضغط على عنوان العمود";
     $("#cmpText").innerHTML = `${D.range.days} يوم · مقارنة بالفترة السابقة <span class="num">${D.range.prev_from} → ${D.range.prev_to}</span>`;
     renderSync(D);
@@ -56,10 +57,10 @@
     renderCompare(D);
     renderPlatforms(D);
     renderCampaigns(D);
-    const m = platOf(D, "meta");
+    const m = platOf(D, "meta"), g = platOf(D, "google");
     $("#foot").innerHTML = `
       <span>المبالغ بالريال السعودي، وإنفاق سناب شات محوّل من الدولار بسعر <b class="num">${D.usd_to_sar}</b></span>
-      <span>يوم سناب شات محسوب بتوقيت الحساب الإعلاني (المحيط الهادئ)${m ? `، ويوم ميتا بتوقيت حسابه (${esc(m.timezone || "")})` : ""}</span>
+      <span>يوم سناب شات محسوب بتوقيت الحساب الإعلاني (المحيط الهادئ)${m ? `، ويوم ميتا بتوقيت حسابه (${esc(m.timezone || "")})` : ""}${g ? "، ويوم Google Ads بتوقيت الرياض" : ""}</span>
       <span>بيانات الإعلانات تتحدث تلقائيًا كل 5 دقائق</span>
       ${D.salla ? `<span>أرقام متجر سلة من تقارير المتجر بتوقيت الرياض، وتتحدث مرتين يوميًا (10 صباحًا و10 مساءً)، آخر تحديث <span class="num">${(D.salla.updated_at || "").replace("T", " ").slice(0, 16)}</span></span>` : ""}`;
   };
@@ -171,22 +172,23 @@
   }
 
   window.renderKPIs = function (D) {
-    const k = D.kpi, p = D.prev, days = D.daily, both = hasMeta(D);
+    const k = D.kpi, p = D.prev, days = D.daily, both = multi(D);
     const store = D.salla ? [
       { l: "إجمالي المبيعات", v: sar(k.sales), u: "ر.س", d: deltaHTML(k.sales, p.sales), sp: days.map(x => x.sales), c: C.salla, hero: true, note: "متجر سلة قبل الخصومات" },
       { l: "صافي المبيعات بعد الخصومات", v: sar(k.net_sales), u: "ر.س", d: deltaHTML(k.net_sales, p.net_sales), sp: days.map(x => x.net_sales), c: C.salla, note: `الخصومات ${sar(k.discounts)} ر.س` },
       { l: "عدد الطلبات", v: nf(k.orders), d: deltaHTML(k.orders, p.orders), sp: days.map(x => x.orders), c: C.salla, note: "طلبات المتجر" },
       { l: "متوسط قيمة طلب المتجر", ab: "AOV", v: sar(k.aov), u: "ر.س", d: deltaHTML(k.aov, p.aov), sp: days.map(x => x.orders ? x.net_sales / x.orders : null), c: C.salla, note: "صافي المبيعات ÷ الطلبات" },
       both
-        ? { l: "حصة الإعلانات من المبيعات", v: pct(k.ads_share), d: deltaHTML(k.ads_share, p.ads_share, false, true), sp: days.map(x => x.net_sales ? x.rev / x.net_sales : null), c: C.salla, note: "إيراد المنصتين ÷ صافي المبيعات" }
+        ? { l: "حصة الإعلانات من المبيعات", v: pct(k.ads_share), d: deltaHTML(k.ads_share, p.ads_share, false, true), sp: days.map(x => x.net_sales ? x.rev / x.net_sales : null), c: C.salla, note: "إيراد المنصات ÷ صافي المبيعات" }
         : { l: "حصة سناب شات من المبيعات", v: pct(k.snap_share), d: deltaHTML(k.snap_share, p.snap_share, false, true), sp: days.map(x => x.net_sales ? x.rev_snap / x.net_sales : null), c: C.salla, note: "إيراد سناب ÷ صافي المبيعات" },
     ] : [];
-    const split = both ? `سناب ${sar(k.spend_snap, true)} · ميتا ${sar(k.spend_meta, true)}` : "";
+    const by = (f, fmt) => both ? keys(D).map(key => `${PL[key]} ${fmt(k[f + "_" + key])}`).join(" · ") : "";
+    const split = by("spend", v => sar(v, true));
     const ads = [
       { l: both ? "إجمالي الإنفاق الإعلاني" : "إنفاق سناب شات", v: sar(k.spend), u: "ر.س", d: deltaHTML(k.spend, p.spend), sp: days.map(x => x.spend), hero: !D.salla, note: split },
-      { l: "الإيراد المحقق", v: sar(k.rev), u: "ر.س", d: deltaHTML(k.rev, p.rev), sp: days.map(x => x.rev), note: both ? `سناب ${sar(k.rev_snap, true)} · ميتا ${sar(k.rev_meta, true)}` : "" },
-      { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.roas), d: deltaHTML(k.roas, p.roas), sp: days.map(x => x.spend ? x.rev / x.spend : null), note: both ? `سناب ${x2(k.roas_snap)} · ميتا ${x2(k.roas_meta)}` : "" },
-      { l: "عمليات الشراء", v: nf(k.purch), d: deltaHTML(k.purch, p.purch), sp: days.map(x => x.purch), note: both ? `سناب ${nf(k.purch_snap)} · ميتا ${nf(k.purch_meta)}` : "" },
+      { l: "الإيراد المحقق", v: sar(k.rev), u: "ر.س", d: deltaHTML(k.rev, p.rev), sp: days.map(x => x.rev), note: by("rev", v => sar(v, true)) },
+      { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.roas), d: deltaHTML(k.roas, p.roas), sp: days.map(x => x.spend ? x.rev / x.spend : null), note: by("roas", x2) },
+      { l: "عمليات الشراء", v: nf(k.purch), d: deltaHTML(k.purch, p.purch), sp: days.map(x => x.purch), note: by("purch", nf) },
       { l: "تكلفة عملية الشراء", ab: "CPA", v: sar(k.cpa), u: "ر.س", d: deltaHTML(k.cpa, p.cpa, true) },
     ];
     if (!both) {
@@ -233,7 +235,8 @@
   };
 
   function platCard(p) {
-    const steps = [["الظهور", p.impressions], ["النقرات", p.clicks], ["إضافة للسلة", p.atc], ["بدء الدفع", p.checkouts], ["الشراء", p.purchases]];
+    const steps = [["الظهور", p.impressions], ["النقرات", p.clicks], ["إضافة للسلة", p.atc], ["بدء الدفع", p.checkouts], ["الشراء", p.purchases]]
+      .filter(x => p.key !== "google" || (x[0] !== "إضافة للسلة" && x[0] !== "بدء الدفع"));   // Google's table only carries the Purchases goal
     const top = Math.max(p.impressions || 0, 1);
     const funnel = steps.map((s, i) => {
       const w = i === 0 ? 100 : Math.max(1.5, Math.pow((s[1] || 0) / top, 0.28) * 100);
@@ -243,6 +246,7 @@
     }).join("");
     const info = p.key === "snap"
       ? `الإنفاق الأصلي <span class="num">${nf(p.spend_native, 0)} ${p.native_currency || "USD"}</span>`
+      : p.key === "google" ? "حملات البحث"
       : `Facebook · Instagram${(p.native_currency || "SAR").toUpperCase() !== "SAR" ? ` · الإنفاق الأصلي <span class="num">${nf(p.spend_native, 0)} ${p.native_currency}</span>` : ""}`;
     return `
       <article class="card plat" style="--c:${C[p.key]}">
@@ -287,20 +291,20 @@
   ];
   window.renderCampaigns = function (D) {
     const { key, dir } = state.sort;
-    const cols = COLS.filter(c => !c.multi || hasMeta(D));
+    const cols = COLS.filter(c => !c.multi || multi(D));
     const rows = D.campaigns.slice().sort((a, b) => {
       const x = a[key], y = b[key];
       return typeof x === "string" ? dir * x.localeCompare(y) : dir * ((x ?? -1) - (y ?? -1));
     });
     const tot = rows.reduce((a, c) => { ["spend", "purchases", "revenue", "impressions", "clicks"].forEach(k => a[k] = (a[k] || 0) + (c[k] || 0)); return a; }, {});
-    const plat = c => hasMeta(D) ? `<td><span class="pill"><i style="background:${C[c.platform]}"></i>${PL[c.platform]}</span></td>` : "";
+    const plat = c => multi(D) ? `<td><span class="pill"><i style="background:${C[c.platform]}"></i>${PL[c.platform]}</span></td>` : "";
     const head = `<thead><tr>${cols.map(c => `<th data-k="${c.k}" class="${c.n ? "n" : ""} ${key === c.k ? "sorted" + (dir > 0 ? " asc" : "") : ""}">${c.l}</th>`).join("")}</tr></thead>`;
     const body = rows.map((c, i) => `<tr>
         <td class="name" title="${esc(c.name)}">${bidi(c.name)}</td>${plat(c)}<td class="n">${sar(c.spend)}</td><td><span class="mini" data-c="${i}"></span></td>
         <td class="n">${nf(c.impressions)}</td><td class="n">${pct(c.ctr, 2)}</td><td class="n">${nf(c.cpm, 1)}</td>
         <td class="n">${nf(c.purchases)}</td><td class="n">${sar(c.revenue)}</td><td class="n">${neutral(c.roas)}</td><td class="n">${sar(c.cpa)}</td></tr>`).join("")
       || `<tr><td colspan="${cols.length}" class="muted">لا توجد حملات بإنفاق في هذه الفترة</td></tr>`;
-    const foot = `<tfoot><tr><td><b>الإجمالي</b></td>${hasMeta(D) ? "<td></td>" : ""}<td class="n"><b>${sar(tot.spend)}</b></td><td></td><td class="n">${nf(tot.impressions)}</td>
+    const foot = `<tfoot><tr><td><b>الإجمالي</b></td>${multi(D) ? "<td></td>" : ""}<td class="n"><b>${sar(tot.spend)}</b></td><td></td><td class="n">${nf(tot.impressions)}</td>
       <td class="n">${pct(tot.impressions ? tot.clicks / tot.impressions : null, 2)}</td><td class="n">${nf(tot.impressions ? tot.spend * 1000 / tot.impressions : null, 1)}</td>
       <td class="n">${nf(tot.purchases)}</td><td class="n">${sar(tot.revenue)}</td><td class="n">${neutral(tot.spend ? tot.revenue / tot.spend : null)}</td>
       <td class="n">${sar(tot.purchases ? tot.spend / tot.purchases : null)}</td></tr></tfoot>`;
