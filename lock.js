@@ -166,7 +166,7 @@
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=10", "assets/app.js?v=10", "assets/client.js?v=10"]);
+    await loadScripts(["assets/charts.js?v=10", "assets/app.js?v=10", "assets/client.js?v=11"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();
