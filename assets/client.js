@@ -187,7 +187,9 @@
     const ads = [
       { l: both ? "إجمالي الإنفاق الإعلاني" : "إنفاق سناب شات", v: sar(k.spend), u: "ر.س", d: deltaHTML(k.spend, p.spend), sp: days.map(x => x.spend), hero: !D.salla, note: split },
       { l: "الإيراد المحقق", v: sar(k.rev), u: "ر.س", d: deltaHTML(k.rev, p.rev), sp: days.map(x => x.rev), note: by("rev", v => sar(v, true)) },
-      { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.roas), d: deltaHTML(k.roas, p.roas), sp: days.map(x => x.spend ? x.rev / x.spend : null), note: by("roas", x2) },
+      D.salla
+        ? { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.spend ? k.sales / k.spend : null), d: deltaHTML(k.spend ? k.sales / k.spend : null, p.spend ? p.sales / p.spend : null), sp: days.map(x => x.spend ? x.sales / x.spend : null), note: "إجمالي مبيعات المتجر ÷ إجمالي الإنفاق" + (both ? " · " + by("roas", x2) : "") }
+        : { l: "العائد على الإنفاق", ab: "ROAS", v: x2(k.roas), d: deltaHTML(k.roas, p.roas), sp: days.map(x => x.spend ? x.rev / x.spend : null), note: by("roas", x2) },
       { l: "عمليات الشراء", v: nf(k.purch), d: deltaHTML(k.purch, p.purch), sp: days.map(x => x.purch), note: by("purch", nf) },
       { l: "تكلفة عملية الشراء", ab: "CPA", v: sar(k.cpa), u: "ر.س", d: deltaHTML(k.cpa, p.cpa, true) },
     ];
@@ -222,9 +224,10 @@
       sub = K.length > 1 ? "الإنفاق اليومي بالريال لكل منصة" : "الإنفاق اليومي بالريال";
       opts = { type: "stack", labels: L, fmt: (v, ax) => sar(v, ax || false), series: perPlat("spend") };
     } else if (t === "roas") {
-      sub = "العائد اليومي على الإنفاق لكل منصة";
-      opts = { type: "line", labels: L, fmt: (v, ax) => ax ? nf(v, 1) + "x" : x2(v),
-        series: K.map(k => ({ label: "ROAS " + PL[k], color: C[k], values: d.map(x => x["spend_" + k] ? x["rev_" + k] / x["spend_" + k] : null), area: K.length === 1 })) };
+      sub = D.salla ? "عائد اليوم = إجمالي مبيعات المتجر في اليوم ÷ إجمالي إنفاق كل المنصات في نفس اليوم، وتحته عائد كل منصة كما تسجله" : "العائد اليومي على الإنفاق لكل منصة";
+      const ser = K.map(k => ({ label: "ROAS " + PL[k], color: C[k], values: d.map(x => x["spend_" + k] ? x["rev_" + k] / x["spend_" + k] : null), area: !D.salla && K.length === 1 }));
+      if (D.salla) ser.unshift({ label: "ROAS الإجمالي (مبيعات المتجر ÷ كل الإنفاق)", color: C.salla, values: d.map(x => x.spend ? x.sales / x.spend : null), area: true });
+      opts = { type: "line", labels: L, fmt: (v, ax) => ax ? nf(v, 1) + "x" : x2(v), series: ser };
     } else {
       sub = "عمليات الشراء اليومية";
       opts = { type: "stack", labels: L, fmt: v => nf(v), series: perPlat("purch") };
