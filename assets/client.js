@@ -6,7 +6,7 @@
   document.body.classList.add("client");
   document.title = "سرود · أداء الحملات الإعلانية";
   document.querySelector("h1").innerHTML = "سرود <span>أداء الحملات الإعلانية</span>";
-  document.querySelector(".sub").textContent = "سلة · Snapchat · Meta · Google Ads";
+  document.querySelector(".sub").textContent = "سلة · Snapchat · Meta · Google Ads · X";
   const tabs = document.querySelectorAll("#trendTabs button");
   ["الإيراد", "الإنفاق", "العائد", "المشتريات"].forEach((t, i) => { tabs[i].textContent = t; });
   document.querySelector(".top-actions").insertAdjacentHTML("beforeend", '<a class="logout" href="/logout">خروج</a>');
@@ -57,10 +57,10 @@
     renderCompare(D);
     renderPlatforms(D);
     renderCampaigns(D);
-    const m = platOf(D, "meta"), g = platOf(D, "google");
+    const m = platOf(D, "meta"), g = platOf(D, "google"), xp = platOf(D, "x");
     $("#foot").innerHTML = `
       <span>المبالغ بالريال السعودي، وإنفاق سناب شات محوّل من الدولار بسعر <b class="num">${D.usd_to_sar}</b></span>
-      <span>يوم سناب شات محسوب بتوقيت الحساب الإعلاني (المحيط الهادئ)${m ? `، ويوم ميتا بتوقيت حسابه (${esc(m.timezone || "")})` : ""}${g ? "، ويوم Google Ads بتوقيت الرياض" : ""}</span>
+      <span>يوم سناب شات محسوب بتوقيت الحساب الإعلاني (المحيط الهادئ)${m ? `، ويوم ميتا بتوقيت حسابه (${esc(m.timezone || "")})` : ""}${g ? "، ويوم Google Ads بتوقيت الرياض" : ""}${xp ? "، ويوم X بتوقيت الرياض" : ""}</span>
       <span>بيانات الإعلانات تتحدث تلقائيًا كل 5 دقائق</span>
       ${D.salla ? `<span>أرقام متجر سلة من تقارير المتجر بتوقيت الرياض، وتتحدث مرتين يوميًا (10 صباحًا و10 مساءً)، آخر تحديث <span class="num">${(D.salla.updated_at || "").replace("T", " ").slice(0, 16)}</span></span>` : ""}`;
   };
@@ -239,7 +239,7 @@
 
   function platCard(p) {
     const steps = [["الظهور", p.impressions], ["النقرات", p.clicks], ["إضافة للسلة", p.atc], ["بدء الدفع", p.checkouts], ["الشراء", p.purchases]]
-      .filter(x => p.key !== "google" || (x[0] !== "إضافة للسلة" && x[0] !== "بدء الدفع"));   // Google's table only carries the Purchases goal
+      .filter(x => (p.key !== "google" && p.key !== "x") || (x[0] !== "إضافة للسلة" && x[0] !== "بدء الدفع"));   // Google's and X's tables only carry the Purchases goal
     const top = Math.max(p.impressions || 0, 1);
     const funnel = steps.map((s, i) => {
       const w = i === 0 ? 100 : Math.max(1.5, Math.pow((s[1] || 0) / top, 0.28) * 100);
@@ -250,6 +250,7 @@
     const info = p.key === "snap"
       ? `الإنفاق الأصلي <span class="num">${nf(p.spend_native, 0)} ${p.native_currency || "USD"}</span>`
       : p.key === "google" ? "حملات البحث"
+      : p.key === "x" ? `إعلانات X · الإنفاق الأصلي <span class="num">${nf(p.spend_native, 0)} ${p.native_currency || "USD"}</span>`
       : `Facebook · Instagram${(p.native_currency || "SAR").toUpperCase() !== "SAR" ? ` · الإنفاق الأصلي <span class="num">${nf(p.spend_native, 0)} ${p.native_currency}</span>` : ""}`;
     return `
       <article class="card plat" style="--c:${C[p.key]}">

@@ -1,7 +1,7 @@
 /* Sorod live dashboard: fetch /api/data and render every block. */
 const $ = s => document.querySelector(s);
-const C = { meta: "#338ced", snap: "#d28e05", google: "#8e7cf0", salla: "#00a888", muted: "#9aa1ad" };
-const PL = { meta: "Meta", snap: "Snapchat", google: "Google Ads" };
+const C = { meta: "#338ced", snap: "#d28e05", google: "#8e7cf0", x: "#e0533d", salla: "#00a888", muted: "#9aa1ad" };
+const PL = { meta: "Meta", snap: "Snapchat", google: "Google Ads", x: "X" };
 const state = { from: null, to: null, preset: "14", trend: "sales", camp: "all", sort: { key: "spend", dir: -1 }, data: null };
 
 /* ── formatting ── */
@@ -271,7 +271,7 @@ function renderCampaigns(D) {
 }
 
 /* ── UTM ── */
-const CH_COLOR = { meta: C.meta, snap: C.snap, direct: "#6b7280", google: "#9887ef", tiktok: "#e24d8b", whatsapp: "#0aac23", other: "#8a8f99" };
+const CH_COLOR = { meta: C.meta, snap: C.snap, direct: "#6b7280", google: "#9887ef", x: "#e0533d", tiktok: "#e24d8b", whatsapp: "#0aac23", other: "#8a8f99" };
 function renderChannels(D) {
   $("#utmCov").innerHTML = `نسبة الطلبات التي تحمل UTM: <b class="num">${pct(D.utm_coverage, 0)}</b>. الحصة من صافي مبيعات سلة.`;
   const max = Math.max(...D.channels.map(c => c.sales), 1);
