@@ -75,6 +75,7 @@ function render() {
   renderPacing(D);
   renderAlerts(D);
   renderPlatforms(D);
+  renderSallaSrc(D);
   renderCampaigns(D);
   renderChannels(D);
   renderUTM(D);
@@ -224,6 +225,16 @@ function renderPlatforms(D) {
       <div class="funnel">${funnel}</div>
     </article>`;
   }).join("");
+}
+
+function renderSallaSrc(D) {
+  const S = D.salla_src || { sources: [], campaigns: [] };
+  $("#sallaSrcCard").hidden = !S.sources.length;
+  $("#sallaSrcNote").textContent = S.from ? `أرقام ${S.days} يوم من ${S.from} إلى ${S.to}، والإنفاق محسوب لنفس الأيام` : "";
+  $("#sallaSrcTable").innerHTML = `<thead><tr><th>المصدر</th><th>الزيارات</th><th>الطلبات</th><th>المبيعات</th><th>تحويل الزيارة</th><th>الإنفاق</th><th>ROAS سلة</th></tr></thead><tbody>` +
+    S.sources.map(r => `<tr><td>${r.label}</td><td class="num">${nf(r.visits)}</td><td class="num">${nf(r.orders)}</td><td class="num">${sar(r.sales)}</td><td class="num">${pct(r.cvr, 2)}</td><td class="num">${r.spend ? sar(r.spend) : "–"}</td><td class="num">${r.roas ? x2(r.roas) : "–"}</td></tr>`).join("") + `</tbody>`;
+  $("#sallaCampTable").innerHTML = `<thead><tr><th>الحملة (utm_campaign)</th><th>المصدر</th><th>الزيارات</th><th>الطلبات</th><th>المبيعات</th><th>تحويل الزيارة</th></tr></thead><tbody>` +
+    S.campaigns.map(r => `<tr><td>${r.campaign}</td><td>${r.source}</td><td class="num">${nf(r.visits)}</td><td class="num">${nf(r.orders)}</td><td class="num">${sar(r.sales)}</td><td class="num">${pct(r.cvr, 2)}</td></tr>`).join("") + `</tbody>`;
 }
 
 /* ── campaigns table ── */

@@ -50,6 +50,7 @@
       : "أرقام حملات سناب شات كما تظهر في مدير الإعلانات، قابلة للفرز بالضغط على عنوان العمود";
     $("#cmpText").innerHTML = `${D.range.days} يوم · مقارنة بالفترة السابقة <span class="num">${D.range.prev_from} → ${D.range.prev_to}</span>`;
     renderSync(D);
+    if (typeof renderSallaSrc === "function") renderSallaSrc(D);
     $("#syncText").textContent = $("#syncText").textContent.replace(" · مباشر", "").replace(" · تجريبي", "");
     renderGoal(D);
     renderKPIs(D);

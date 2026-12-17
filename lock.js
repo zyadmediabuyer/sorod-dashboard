@@ -58,6 +58,30 @@
     } catch (e) { return null; }
   }
 
+  // Salla orders by traffic source (UTM) from the store's conversion report
+  async function loadSrc(pw) {
+    try {
+      const r = await fetch("salla_sources.enc.json?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return null;
+      return await decrypt(await r.json(), pw);
+    } catch (e) { return null; }
+  }
+  const GRP = { snap: "snap", instagram: "meta", facebook: "meta", x: "x", google: "google", tiktok: "tiktok", direct: "direct" };
+  const GLAB = { snap: "سناب شات", meta: "Meta (انستجرام + فيسبوك)", x: "إكس (تويتر)", google: "جوجل", tiktok: "تيك توك", direct: "مباشر", other: "أخرى" };
+  function sallaSrc(SD, SRC, from, to) {
+    if (!SD || !SD.src || !SD.src.length) return null;
+    const g = {}, have = new Set(SD.src.filter(r => r[0] >= from && r[0] <= to).map(r => r[0]));
+    if (!have.size) return null;
+    SD.src.filter(r => r[0] >= from && r[0] <= to).forEach(r => { const k = GRP[r[1]] || "other", a = g[k] = g[k] || { visits: 0, orders: 0, sales: 0 }; a.visits += r[2]; a.orders += r[3]; a.sales += r[4]; });
+    const sources = Object.entries(g).map(([k, a]) => { const p = SRC.find(x => x.key === k), sp = p ? p.cur.filter(r => have.has(r.date)).reduce((s, r) => s + r.spend, 0) : 0;
+      return { key: k, label: GLAB[k] || k, ...a, cvr: div(a.orders, a.visits), spend: sp || null, roas: sp ? a.sales / sp : null }; }).sort((a, b) => b.sales - a.sales);
+    const cm = {};
+    (SD.camp || []).filter(r => r[0] >= from && r[0] <= to).forEach(r => { const id = r[1] + "|" + r[2], a = cm[id] = cm[id] || { campaign: r[1], source: GLAB[GRP[r[2]] || "other"] || r[2], visits: 0, orders: 0, sales: 0 }; a.visits += r[3]; a.orders += r[4]; a.sales += r[5]; });
+    const campaigns = Object.values(cm).map(a => ({ ...a, cvr: div(a.orders, a.visits) })).sort((a, b) => b.sales - a.sales).slice(0, 25);
+    const ds = [...have].sort();
+    return { sources, campaigns, from: ds[0], to: ds[ds.length - 1], days: ds.length };
+  }
+
   /* ── build the same payload the server's client view returns ── */
   const div = (a, b) => (b ? a / b : null);
   function addDays(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -137,7 +161,7 @@
     month.orders = month.days.reduce((a, d) => a + (d.orders || 0), 0);
     month.salla_last = sRows.length ? sRows[sRows.length - 1].date : null;
     return { view: "client", mode: "live", store: "سرود", usd_to_sar: DATA.usd_to_sar, month,
-      range: { from, to, days, prev_from: pFrom, prev_to: pTo }, kpi: k("cur", from, to), prev: k("prev", pFrom, pTo), daily, salla: SALLA ? { updated_at: SALLA.generated_at } : null, platforms, campaigns,
+      range: { from, to, days, prev_from: pFrom, prev_to: pTo }, kpi: k("cur", from, to), prev: k("prev", pFrom, pTo), daily, salla: SALLA ? { updated_at: SALLA.generated_at } : null, salla_src: sallaSrc(window.__SRCD, SRC, from, to), platforms, campaigns,
       sync: { snap: DATA.generated_at.replace("+03:00", ""), ...(GOOGLE ? { google: GOOGLE.generated_at.replace("+03:00", "") } : {}), ...(X ? { x: X.generated_at.replace("+03:00", "") } : {}), ...(DATA.meta ? { meta: DATA.generated_at.replace("+03:00", "") } : {}), ...(SALLA ? { salla: SALLA.generated_at.replace("+03:00", "") } : {}) }, errors: [], sync_running: false };
   }
 
@@ -162,21 +186,24 @@
 
   async function start(pw, enc) {
     let DATA = await decrypt(enc, pw), SALLA = await loadSalla(pw), GOOGLE = await loadGoogle(pw), X = await loadX(pw);
+    window.__SRCD = await loadSrc(pw);
     installShim(() => DATA, () => SALLA, () => GOOGLE, () => X);
     // keep the data fresh while the page stays open (Actions rewrites the file every ~30 min)
     // re-read every 2 minutes (Snap/Meta refresh every 5) and redraw only when the data actually changed
     setInterval(async () => {
       try {
+        let changedSrc = false;
         const D2 = await decrypt(await fetchEnc(), pw), S2 = (await loadSalla(pw)) || SALLA, G2 = (await loadGoogle(pw)) || GOOGLE, X2 = (await loadX(pw)) || X;
         const changed = D2.generated_at !== DATA.generated_at || (S2 && S2.generated_at) !== (SALLA && SALLA.generated_at) || (G2 && G2.generated_at) !== (GOOGLE && GOOGLE.generated_at) || (X2 && X2.generated_at) !== (X && X.generated_at);
+        const SD2 = (await loadSrc(pw)) || window.__SRCD; if ((SD2 && SD2.generated_at) !== (window.__SRCD && window.__SRCD.generated_at)) { window.__SRCD = SD2; changedSrc = true; }
         DATA = D2; SALLA = S2; GOOGLE = G2; X = X2;
-        if (changed && typeof load === "function") load();
+        if ((changed || changedSrc) && typeof load === "function") load();
       } catch (e) {}
     }, 2 * 60 * 1000);
     document.getElementById("lock").remove();
     document.querySelector(".top").hidden = false;
     document.querySelector("main").hidden = false;
-    await loadScripts(["assets/charts.js?v=10", "assets/app.js?v=11", "assets/client.js?v=12"]);
+    await loadScripts(["assets/charts.js?v=10", "assets/app.js?v=13", "assets/client.js?v=13"]);
     // the shim answers instantly, so app.js drew once before client.js replaced the renderers: draw again
     document.getElementById("live").className = "live";
     load();
